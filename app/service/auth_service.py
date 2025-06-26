@@ -1,0 +1,41 @@
+# service/auth_service.py
+from app.data_access.user_repository import UserRepository
+from app.security.password_utils import hash_password, verify_password, is_valid_email
+from app.exceptions import IncorrectPasswordOrEmailError, ValidationError, PasswordTooShortError, InvalidEmailError
+
+class AuthService:
+    def __init__(self):
+        self.repo = UserRepository()
+
+    def sign_up(self, email, username, password, confirm_password):
+
+        if self.repo.find_by_email(email):
+            raise ValidationError("Email already registered")
+        
+        if not is_valid_email(email):
+            raise InvalidEmailError()
+
+        if not username or len(username) > 15:
+            raise ValidationError("Username is required and must be less than 15 characters")
+        
+        
+        if len(password) < 6:
+            raise PasswordTooShortError()
+        
+        if password != confirm_password:
+            raise ValidationError("Passwords do not match")
+
+        
+
+        hashed = hash_password(password)
+        user = self.repo.save_user(email, username, hashed)
+        return {"message": "User created", "user_id": user.id}
+    
+    def login(self, email, password):
+        user = self.repo.find_by_email(email)
+        if not user or not verify_password(password, user.hashed_password):
+            raise IncorrectPasswordOrEmailError("Incorrect email or password")
+
+        
+
+        return {"message": "Login successful", "user_id": user.id}

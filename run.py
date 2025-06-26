@@ -1,0 +1,28 @@
+from flask import Flask, jsonify
+from app.controller.auth_controller import auth_bp
+from app.database import Base, engine
+from app.exceptions import AppError
+from flask_cors import CORS
+
+
+app = Flask(__name__)
+CORS(app)
+app.register_blueprint(auth_bp)
+
+# Create DB tables
+with app.app_context():
+    Base.metadata.create_all(bind=engine)
+
+# error handle
+@app.errorhandler(AppError)
+def handle_app_error(e):
+    response = {
+        "error": {
+            "type": e.error_type,
+            "message": e.message
+        }
+    }
+    return jsonify(response), e.status_code
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=5020)
