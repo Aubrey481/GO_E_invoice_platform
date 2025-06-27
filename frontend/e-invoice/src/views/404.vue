@@ -5,4 +5,4 @@
             <div style="text-align: center; padding: 20px; font-size: 20px; color: blue;"><a href="/" >go back homepage</a></div>
         </div>
     </div>
-</template> 
+</template>  
