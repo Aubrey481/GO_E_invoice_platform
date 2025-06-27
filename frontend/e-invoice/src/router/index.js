@@ -5,9 +5,20 @@ const router = createRouter({
   routes: [
     {
       path: '/',
-      name: 'home',
-      component: import('../views/Home.vue'),
+      component: import('../views/Home.vue')
     },
+    {
+      path: '/about',
+      component: import('../views/About.vue')
+    },
+    {
+      path: '/notFound',
+      component: import('../views/404.vue')
+    },
+    {
+      path: '/:pathMatch(.*)',
+      redirect: '/notFound'
+    }
   ],
 })
 
