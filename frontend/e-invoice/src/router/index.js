@@ -7,9 +7,13 @@ const router = createRouter({
       path: '/manager',
       component: import('../views/Manager.vue'),
       children: [
-        {
-          path: 'home', component: import('../views/Home.vue'),
-        },
+        { path: 'home', component: import('../views/Home.vue') },
+        { path: 'history', component: import('../views/History.vue') },
+        { path: 'my', component: import('../views/MyInvoices.vue') },
+        { path: 'create', component: import('../views/CreateInvoice.vue') },
+        { path: 'verify', component: import('../views/VerifyInvoice.vue') },
+        { path: 'send', component: import('../views/SendInvoice.vue') },
+        { path: 'userinfo', component: () => import('../views/UserInfo.vue') }
       ]
     },
     {
@@ -23,8 +27,12 @@ const router = createRouter({
     {
       path: '/:pathMatch(.*)',
       redirect: '/notFound'
+    },
+    {
+      path: '/login',
+      component: () => import('../views/Login.vue')
     }
-  ],
+  ]
 })
 
 export default router

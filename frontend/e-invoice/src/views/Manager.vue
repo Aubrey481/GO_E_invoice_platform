@@ -1,54 +1,95 @@
 <template>
-    <div>
-        <!-- header -->
-        <div style="height: 100px; background-color: rgb(123, 213, 240); display: flex; align-items: center;">
-            <div style="display: flex; align-content: center; padding-left: 20px;">
-                <img style="width: 50px; height: 50px; border-radius: 10%;" src="@/assets/imgs/logo1.jpg" alt=""> 
-                <span style="font-size: 24px; font-weight: bold; color: black; margin-left: 5px;">
-                    E-INVOICE
-                </span>
-            </div>
-        </div>
-        <!-- end of header --> 
-        
-        <!-- below area -->
-        <div style="display: flex;">
-            <!-- Navigation -->
-            <div style="width: 240px;">
-                <el-menu default-active="/manage/home" style="min-height: calc(100vh - 100px); background-color: rgb(123, 213, 240)">
-                    <el-menu-item index="/manager/home"><el-icon><House /></el-icon> Homepage</el-menu-item>
-                    <el-sub-menu index="1">
-                        <template #title>
-                            <el-icon><Document /></el-icon>
-                            <span>Navigator 1</span>
-                        </template>
-                    </el-sub-menu>
-                    <el-menu-item index="2">
-                        <el-icon><icon-menu /></el-icon>
-                        <span>Navigator 2</span>
-                    </el-menu-item>
-                    <el-menu-item index="3">
-                        <el-icon><icon-menu /></el-icon>
-                        <span>Navigator 3</span>
-                    </el-menu-item>
-                    <el-menu-item index="4">
-                        <el-icon><icon-menu /></el-icon>
-                        <span>Navigator 4</span>
-                    </el-menu-item>
-                </el-menu>        
-            </div>
-            <!-- end of Navigation -->
+  <div style="background-color: #DBF4FF; min-height: 100vh;">
+    <!-- header -->
+    <div
+      style="height: 100px; background-color: #DBF4FF; display: flex; align-items: center; justify-content: center; position: relative;">
 
-            <!-- Data rendering -->
-            <div>
-                 
-            </div>
-            <!-- end of data rendering -->
+      <!-- 居中的标题 -->
+      <div style="position: absolute; left: 50%; transform: translateX(-50%);">
+        <h1 style="font-size: 32px; font-style: italic; font-weight: bold; color: black; margin: 0;">
+          E-invoice platform
+        </h1>
+      </div>
+
+      <!-- 右上角用户按钮 -->
+      <div style="position: absolute; top: 20px; right: 30px;">
+        <div @click="toggleUserMenu"
+          style="background-color: #6cc5bd; color: white; padding: 10px 20px; border-radius: 50%; text-align: center; cursor: pointer;">
+          User
         </div>
-        <!-- end of below area -->
+
+        <!-- 下拉菜单 -->
+        <div v-if="showUserMenu" style="margin-top: 5px; background-color: #D9D9D9; padding: 10px; width: 150px;">
+          <div style="padding: 5px 0; cursor: pointer;" @click="goToUserInfo">User Information</div>
+          <div style="padding: 5px 0; cursor: pointer;" @click="goToLogin">Log out</div>
+        </div>
+      </div>
     </div>
+
+    <!-- below area -->
+    <div style="display: flex;">
+      <!-- Navigation -->
+      <div v-if="showSidebar" style="width: 240px;">
+        <el-menu default-active="/manager/home" style="min-height: calc(100vh - 100px); background-color: #D9D9D9;"
+          router>
+          <div style="padding: 10px; font-weight: bold; cursor: pointer;" @click="toggleSidebar">
+            ◀ Hide navigation bar
+          </div>
+          <el-menu-item index="/manager/home"><el-icon>
+              <House />
+            </el-icon> Homepage</el-menu-item>
+          <el-menu-item index="/manager/history"><el-icon>
+              <Document />
+            </el-icon> Invoice History List</el-menu-item>
+          <el-menu-item index="/manager/my">My Invoices</el-menu-item>
+          <el-menu-item index="/manager/create">Create an Invoice</el-menu-item>
+          <el-menu-item index="/manager/verify">Verify an Invoice</el-menu-item>
+          <el-menu-item index="/manager/send">Send an Invoice</el-menu-item>
+        </el-menu>
+      </div>
+      <!-- end of Navigation -->
+
+      <!-- Main content -->
+      <div :style="showSidebar ? 'flex-grow: 1; padding: 20px;' : 'width: 100%; padding: 20px;'">
+        <!-- 当导航栏隐藏时，显示一个“Show navigation bar”按钮 -->
+        <div v-if="!showSidebar" style="margin-bottom: 10px;">
+          <button @click="toggleSidebar" style="padding: 5px 10px; font-weight: bold;">▶ Show navigation bar</button>
+        </div>
+        <router-view />
+      </div>
+      <!-- end of data rendering -->
+    </div>
+    <!-- end of below area -->
+  </div>
 </template>
 
 <script setup>
+import { ref } from 'vue'
+import { useRouter } from 'vue-router'
 
+const router = useRouter()
+
+// 控制侧边栏显示隐藏
+const showSidebar = ref(true)
+const toggleSidebar = () => {
+  showSidebar.value = !showSidebar.value
+}
+
+// 控制用户菜单显示隐藏
+const showUserMenu = ref(false)
+const toggleUserMenu = () => {
+  showUserMenu.value = !showUserMenu.value
+}
+
+// 点击 User Information 跳转
+const goToUserInfo = () => {
+  showUserMenu.value = false
+  router.push('/manager/userinfo')
+}
+
+// 点击 Log out 跳转
+const goToLogin = () => {
+  showUserMenu.value = false
+  router.push('/login')
+}
 </script>
