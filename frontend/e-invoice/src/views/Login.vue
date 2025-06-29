@@ -55,27 +55,48 @@ const form = ref({
 })
 const rules = {
   email: [{ required: true, message: 'Please enter account number', trigger: 'blur' }],
-  password: [{ required: true, message: 'Please enter password', trigger: 'blur' }]
+  password: [
+    { required: true, message: 'Please enter password', trigger: 'blur' },
+    {
+      validator: (rule, value) => value.length >= 6,
+      message: 'Password must be at least 6 characters',
+      trigger: 'blur'
+    }
+  ]
 }
 const message = ref('')
 
 const handleLogin = () => {
   loginForm.value.validate(async (valid) => {
     if (valid) {
-      const res = await fetch('http://127.0.0.1:5020/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form.value)
-      })
-      if (res.ok) {
-        message.value = 'Login success!'
-        setTimeout(() => router.push('/manager/home'), 1000)
-      } else {
-        message.value = 'Login failed.'
+      try {
+        const res = await fetch('http://127.0.0.1:5020/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(form.value)
+        })
+        const data = await res.json()
+
+        if (!res.ok) {
+          const msg = data.error?.message || ''
+          if (msg.toLowerCase().includes('email')) {
+            ElMessage.error('Email does not exist, please check.')
+          } else if (msg.toLowerCase().includes('password')) {
+            ElMessage.error('Incorrect password')
+          } else {
+            ElMessage.error('Login failed.')
+          }
+        } else {
+          ElMessage.success('Login success!')
+          setTimeout(() => router.push('/manager/home'), 1000)
+        }
+      } catch (e) {
+        ElMessage.error('Network error')
       }
     }
   })
 }
+
 
 const goToSignup = () => {
   router.push('/signup')

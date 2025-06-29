@@ -69,15 +69,29 @@ const form = ref({
 })
 
 const rules = {
-  email: [{ required: true, message: 'Please enter email', trigger: 'blur' }],
-  username: [{ required: true, message: 'Please enter username', trigger: 'blur' }],
-  password: [{ required: true, message: 'Please enter password', trigger: 'blur' }],
+  email: [
+    { required: true, message: 'Please enter email', trigger: 'blur' }
+  ],
+  username: [
+    { required: true, message: 'Please enter username', trigger: 'blur' },
+    {
+      validator: (rule, value) => value.length <= 15,
+      message: 'Username must be less than 15 characters',
+      trigger: 'blur'
+    }
+  ],
+  password: [
+    { required: true, message: 'Please enter password', trigger: 'blur' },
+    {
+      validator: (rule, value) => value.length >= 6,
+      message: 'Password must be at least 6 characters',
+      trigger: 'blur'
+    }
+  ],
   confirmPassword: [
     { required: true, message: 'Please confirm password', trigger: 'blur' },
     {
-      validator: (rule, value) => {
-        return value === form.value.password
-      },
+      validator: (rule, value) => value === form.value.password,
       message: 'Passwords do not match',
       trigger: 'blur'
     }
