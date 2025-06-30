@@ -14,5 +14,5 @@ RUN pip install --no-cache-dir -r requirements.txt
 RUN mkdir -p ./data
 
 # Expose port and run app
-EXPOSE 5000
+EXPOSE 5020
 CMD ["python", "run.py"]

@@ -2,3 +2,9 @@ Flask
 flask-cors
 SQLAlchemy
 Werkzeug
+requests
+python-dotenv
+pydantic
+pytest
+pytest-mock
+pytest-flask

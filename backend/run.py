@@ -1,13 +1,19 @@
 from flask import Flask, jsonify
 from app.controller.auth_controller import auth_bp
+from app.controller.invoice_controller import invoice_bp
 from app.database import Base, engine
 from app.exceptions import AppError
 from flask_cors import CORS
+from dotenv import load_dotenv
+
+# Load environment variables
+load_dotenv()
 
 
 app = Flask(__name__)
 CORS(app)
 app.register_blueprint(auth_bp)
+app.register_blueprint(invoice_bp, url_prefix='/invoice')
 
 # Create DB tables
 with app.app_context():
