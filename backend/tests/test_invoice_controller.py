@@ -27,11 +27,11 @@ class TestInvoiceController:
     def setup_method(self):
         """Setup test data"""
         self.valid_invoice_data = {
-            'supplierName': 'Test Company',
+            'supplierName': 'Test Company',  # Use supplierName instead of supplierGivenName
             'abn': '12345678901',
-            'contactInfo': 'test@company.com',
-            'customerName': 'Customer Name',
-            'customerContact': 'customer@email.com',
+            'supplierEmail': 'sb-07jii44254460@business.example.com',
+            'customerName': 'Customer Name',  # Use customerName instead of customerGivenName
+            'customerEmail': 'sb-043jdq44107539@personal.example.com',
             'invoiceNumber': 'INV-001',
             'issueDate': '2024-01-01',
             'description': 'Test Service',
@@ -41,14 +41,60 @@ class TestInvoiceController:
             'format': 'pdf'
         }
     
-    @patch('app.controller.invoice_controller.InvoiceService.generate_from_form_data')
-    def test_generate_invoice_pdf_success(self, mock_generate, client):
-        """Test successful PDF invoice generation"""
+    @patch('app.controller.invoice_controller.InvoiceService.create_draft_invoice_with_storage')
+    def test_create_draft_invoice_success(self, mock_create_draft, client):
+        """Test successful draft invoice creation"""
         # Mock service response
-        mock_generate.return_value = b'PDF content'
+        mock_create_draft.return_value = {
+            'success': True,
+            'paypal_invoice_id': 'PAY-123456789',
+            'status': 'DRAFT',
+            'database_id': 1,
+            'preview_data': {'invoice_number': 'INV-001'}
+        }
         
         response = client.post(
             '/invoice/generate',
+            data=json.dumps(self.valid_invoice_data),
+            content_type='application/json'
+        )
+        
+        assert response.status_code == 200
+        data = json.loads(response.data)
+        assert data['success'] is True
+        assert 'Draft invoice created successfully' in data['message']
+        assert data['data']['paypal_invoice_id'] == 'PAY-123456789'
+        assert data['data']['status'] == 'DRAFT'
+        assert 'database_id' in data['data']
+        assert 'preview_data' in data['data']
+        
+        # Verify service was called correctly
+        mock_create_draft.assert_called_once()
+    
+    @patch('app.controller.invoice_controller.InvoiceService.create_draft_invoice_with_storage')
+    def test_create_draft_invoice_service_error(self, mock_create_draft, client):
+        """Test handling of service errors in draft creation"""
+        # Mock service raising exception
+        mock_create_draft.side_effect = ValueError("API Error")
+        
+        response = client.post(
+            '/invoice/generate',
+            data=json.dumps(self.valid_invoice_data),
+            content_type='application/json'
+        )
+        
+        assert response.status_code == 400
+        data = json.loads(response.data)
+        assert 'API Error' in data['error']
+    
+    @patch('app.controller.invoice_controller.InvoiceService.export_from_form_data')
+    def test_export_invoice_pdf_success(self, mock_export, client):
+        """Test successful PDF invoice export"""
+        # Mock service response
+        mock_export.return_value = b'PDF content'
+        
+        response = client.post(
+            '/invoice/export',
             data=json.dumps(self.valid_invoice_data),
             content_type='application/json'
         )
@@ -58,19 +104,19 @@ class TestInvoiceController:
         assert b'PDF content' in response.data
         
         # Verify service was called correctly
-        mock_generate.assert_called_once_with(self.valid_invoice_data, 'pdf')
+        mock_export.assert_called_once_with(self.valid_invoice_data, 'pdf')
     
-    @patch('app.controller.invoice_controller.InvoiceService.generate_from_form_data')
-    def test_generate_invoice_xml_success(self, mock_generate, client):
-        """Test successful XML invoice generation"""
+    @patch('app.controller.invoice_controller.InvoiceService.export_from_form_data')
+    def test_export_invoice_xml_success(self, mock_export, client):
+        """Test successful XML invoice export"""
         # Mock service response
-        mock_generate.return_value = b'<xml>content</xml>'
+        mock_export.return_value = b'<xml>content</xml>'
         
         xml_data = self.valid_invoice_data.copy()
         xml_data['format'] = 'xml'
         
         response = client.post(
-            '/invoice/generate',
+            '/invoice/export',
             data=json.dumps(xml_data),
             content_type='application/json'
         )
@@ -80,15 +126,15 @@ class TestInvoiceController:
         assert b'<xml>content</xml>' in response.data
         
         # Verify service was called correctly
-        mock_generate.assert_called_once_with(xml_data, 'xml')
+        mock_export.assert_called_once_with(xml_data, 'xml')
     
-    def test_generate_invoice_invalid_format(self, client):
-        """Test invalid format rejection"""
+    def test_export_invoice_invalid_format(self, client):
+        """Test invalid format rejection in export"""
         invalid_data = self.valid_invoice_data.copy()
         invalid_data['format'] = 'invalid'
         
         response = client.post(
-            '/invoice/generate',
+            '/invoice/export',
             data=json.dumps(invalid_data),
             content_type='application/json'
         )
@@ -97,32 +143,32 @@ class TestInvoiceController:
         data = json.loads(response.data)
         assert 'Invalid format' in data['error']
     
-    def test_generate_invoice_default_format(self, client):
-        """Test default format when not specified"""
+    def test_export_invoice_default_format(self, client):
+        """Test default format when not specified in export"""
         data_without_format = self.valid_invoice_data.copy()
         del data_without_format['format']
         
-        with patch('app.controller.invoice_controller.InvoiceService.generate_from_form_data') as mock_generate:
-            mock_generate.return_value = b'PDF content'
+        with patch('app.controller.invoice_controller.InvoiceService.export_from_form_data') as mock_export:
+            mock_export.return_value = b'PDF content'
             
             response = client.post(
-                '/invoice/generate',
+                '/invoice/export',
                 data=json.dumps(data_without_format),
                 content_type='application/json'
             )
             
             assert response.status_code == 200
             # Should default to PDF
-            mock_generate.assert_called_once_with(data_without_format, 'pdf')
+            mock_export.assert_called_once_with(data_without_format, 'pdf')
     
-    @patch('app.controller.invoice_controller.InvoiceService.generate_from_form_data')
-    def test_generate_invoice_service_error(self, mock_generate, client):
-        """Test handling of service errors"""
+    @patch('app.controller.invoice_controller.InvoiceService.export_from_form_data')
+    def test_export_invoice_service_error(self, mock_export, client):
+        """Test handling of service errors in export"""
         # Mock service raising exception
-        mock_generate.side_effect = Exception("API Error")
+        mock_export.side_effect = Exception("API Error")
         
         response = client.post(
-            '/invoice/generate',
+            '/invoice/export',
             data=json.dumps(self.valid_invoice_data),
             content_type='application/json'
         )
@@ -130,6 +176,16 @@ class TestInvoiceController:
         assert response.status_code == 500
         data = json.loads(response.data)
         assert 'API Error' in data['error']
+    
+    def test_export_invoice_malformed_json(self, client):
+        """Test handling of malformed JSON in export"""
+        response = client.post(
+            '/invoice/export',
+            data='invalid json',
+            content_type='application/json'
+        )
+        
+        assert response.status_code == 500
     
     def test_validate_invoice_success(self, client):
         """Test successful invoice validation"""
@@ -147,7 +203,7 @@ class TestInvoiceController:
     def test_validate_invoice_with_errors(self, client):
         """Test invoice validation with errors"""
         invalid_data = self.valid_invoice_data.copy()
-        invalid_data['supplierName'] = ''  # Missing required field
+        invalid_data['invoiceNumber'] = ''  # Missing required field
         
         response = client.post(
             '/invoice/validate',
@@ -159,16 +215,6 @@ class TestInvoiceController:
         data = json.loads(response.data)
         assert data['valid'] is False
         assert len(data['errors']) > 0
-    
-    def test_generate_invoice_malformed_json(self, client):
-        """Test handling of malformed JSON"""
-        response = client.post(
-            '/invoice/generate',
-            data='invalid json',
-            content_type='application/json'
-        )
-        
-        assert response.status_code == 500
     
     def test_preview_invoice_success(self, client):
         """Test successful invoice preview"""
@@ -190,12 +236,12 @@ class TestInvoiceController:
         assert preview['unit_price'] == 100.0
         assert preview['subtotal'] == 200.0
         assert preview['gst'] == 20.0
-        assert preview['total'] == 220.0
+        assert preview['total'] == 240.0  # 200.0 + (20% of 200.0 = 40.0)
     
     def test_preview_invoice_missing_fields(self, client):
         """Test preview with missing required fields"""
         incomplete_data = {
-            'supplierName': 'Test Company'
+            'supplierGivenName': 'Test'
             # Missing other required fields
         }
         
@@ -212,8 +258,12 @@ class TestInvoiceController:
     def test_preview_invoice_calculation(self, client):
         """Test preview calculations with different values"""
         test_data = {
-            'supplierName': 'Test Company',
-            'customerName': 'Customer',
+            'supplierGivenName': 'Test',
+            'supplierSurname': 'Company',
+            'customerGivenName': 'Customer',
+            'customerSurname': 'Name',
+            'invoiceNumber': 'INV-002',
+            'issueDate': '2024-01-01',
             'description': 'Service',
             'quantity': '3',
             'unitPrice': '25.50',
@@ -234,13 +284,17 @@ class TestInvoiceController:
         assert preview['unit_price'] == 25.5
         assert preview['subtotal'] == 76.5  # 3 * 25.5
         assert preview['gst'] == 7.65
-        assert preview['total'] == 84.15  # 76.5 + 7.65
+        assert preview['total'] == 82.35  # 76.5 + (7.65% of 76.5 = 5.85)
     
     def test_preview_invoice_zero_gst(self, client):
         """Test preview with zero GST"""
         test_data = {
-            'supplierName': 'Test Company',
-            'customerName': 'Customer',
+            'supplierGivenName': 'Test',
+            'supplierSurname': 'Company',
+            'customerGivenName': 'Customer',
+            'customerSurname': 'Name',
+            'invoiceNumber': 'INV-003',
+            'issueDate': '2024-01-01',
             'description': 'Service',
             'quantity': '2',
             'unitPrice': '50.00'
@@ -262,21 +316,262 @@ class TestInvoiceController:
         assert preview['total'] == 100.0
     
     def test_preview_invoice_invalid_numbers(self, client):
-        """Test preview with invalid number values"""
-        test_data = {
-            'supplierName': 'Test Company',
-            'customerName': 'Customer',
-            'description': 'Service',
-            'quantity': 'invalid',
-            'unitPrice': '50.00'
-        }
+        """Test preview with invalid numeric values"""
+        invalid_data = self.valid_invoice_data.copy()
+        invalid_data['quantity'] = 'invalid'
+        invalid_data['unitPrice'] = 'not_a_number'
         
         response = client.post(
             '/invoice/preview',
-            data=json.dumps(test_data),
+            data=json.dumps(invalid_data),
             content_type='application/json'
         )
         
         assert response.status_code == 500
+    
+    @patch('app.controller.invoice_controller.InvoiceMessageService')
+    def test_get_pending_invoices_success(self, mock_service_class, client):
+        """Test successful pending invoices retrieval"""
+        # Mock service
+        mock_service = Mock()
+        mock_service_class.return_value = mock_service
+        
+        # Mock response data
+        mock_pending_invoices = [
+            {
+                'id': 1,
+                'paypal_invoice_id': 'PAY-123456789',
+                'invoice_number': 'INV-001',
+                'status': 'DRAFT',
+                'preview_data': {'invoice_number': 'INV-001'},
+                'created_at': '2024-01-01T00:00:00'
+            },
+            {
+                'id': 2,
+                'paypal_invoice_id': 'PAY-987654321',
+                'invoice_number': 'INV-002',
+                'status': 'SENT',
+                'preview_data': {'invoice_number': 'INV-002'},
+                'created_at': '2024-01-02T00:00:00'
+            }
+        ]
+        
+        mock_service.get_pending_invoices.return_value = mock_pending_invoices
+        
+        response = client.get('/invoice/pending')
+        
+        assert response.status_code == 200
         data = json.loads(response.data)
-        assert 'error' in data
+        assert data['success'] is True
+        assert len(data['data']) == 2
+        assert data['data'][0]['status'] == 'DRAFT'
+        assert data['data'][1]['status'] == 'SENT'
+        
+        # Verify service was called
+        mock_service.get_pending_invoices.assert_called_once()
+    
+    @patch('app.controller.invoice_controller.InvoiceMessageService')
+    def test_get_history_invoices_success(self, mock_service_class, client):
+        """Test successful history invoices retrieval"""
+        # Mock service
+        mock_service = Mock()
+        mock_service_class.return_value = mock_service
+        
+        # Mock response data
+        mock_history_invoices = [
+            {
+                'id': 1,
+                'paypal_invoice_id': 'PAY-123456789',
+                'invoice_number': 'INV-001',
+                'status': 'PAID',
+                'preview_data': {'invoice_number': 'INV-001'},
+                'created_at': '2024-01-01T00:00:00'
+            },
+            {
+                'id': 2,
+                'paypal_invoice_id': 'PAY-987654321',
+                'invoice_number': 'INV-002',
+                'status': 'MARKED_AS_PAID',
+                'preview_data': {'invoice_number': 'INV-002'},
+                'created_at': '2024-01-02T00:00:00'
+            }
+        ]
+        
+        mock_service.get_history_invoices.return_value = mock_history_invoices
+        
+        response = client.get('/invoice/history')
+        
+        assert response.status_code == 200
+        data = json.loads(response.data)
+        assert data['success'] is True
+        assert len(data['data']) == 2
+        assert data['data'][0]['status'] == 'PAID'
+        assert data['data'][1]['status'] == 'MARKED_AS_PAID'
+        
+        # Verify service was called
+        mock_service.get_history_invoices.assert_called_once()
+    
+    @patch('app.controller.invoice_controller.InvoiceMessageService')
+    def test_update_invoice_status_success(self, mock_service_class, client):
+        """Test successful invoice status update"""
+        # Mock service
+        mock_service = Mock()
+        mock_service_class.return_value = mock_service
+        
+        # Mock response data
+        mock_updated_invoice = {
+            'id': 1,
+            'paypal_invoice_id': 'PAY-123456789',
+            'invoice_number': 'INV-001',
+            'status': 'SENT',
+            'preview_data': {'invoice_number': 'INV-001'},
+            'created_at': '2024-01-01T00:00:00'
+        }
+        
+        mock_service.update_invoice_status.return_value = mock_updated_invoice
+        
+        response = client.put(
+            '/invoice/status/PAY-123456789',
+            data=json.dumps({'status': 'SENT'}),
+            content_type='application/json'
+        )
+        
+        assert response.status_code == 200
+        data = json.loads(response.data)
+        assert data['success'] is True
+        assert 'Invoice status updated to SENT' in data['message']
+        assert data['data']['status'] == 'SENT'
+        
+        # Verify service was called
+        mock_service.update_invoice_status.assert_called_once_with('PAY-123456789', 'SENT')
+    
+    def test_update_invoice_status_missing_status(self, client):
+        """Test status update with missing status field"""
+        response = client.put(
+            '/invoice/status/PAY-123456789',
+            data=json.dumps({}),
+            content_type='application/json'
+        )
+        
+        assert response.status_code == 400
+        data = json.loads(response.data)
+        assert 'Status is required' in data['error']
+    
+    def test_update_invoice_status_invalid_status(self, client):
+        """Test status update with invalid status"""
+        response = client.put(
+            '/invoice/status/PAY-123456789',
+            data=json.dumps({'status': 'INVALID_STATUS'}),
+            content_type='application/json'
+        )
+        
+        assert response.status_code == 400
+        data = json.loads(response.data)
+        assert 'Invalid status' in data['error']
+    
+    @patch('app.controller.invoice_controller.InvoiceMessageService')
+    def test_update_invoice_status_not_found(self, mock_service_class, client):
+        """Test status update when invoice not found"""
+        # Mock service
+        mock_service = Mock()
+        mock_service_class.return_value = mock_service
+        
+        mock_service.update_invoice_status.side_effect = ValueError("Invoice with PayPal ID PAY-123456789 not found")
+        
+        response = client.put(
+            '/invoice/status/PAY-123456789',
+            data=json.dumps({'status': 'SENT'}),
+            content_type='application/json'
+        )
+        
+        assert response.status_code == 404
+        data = json.loads(response.data)
+        assert 'Invoice with PayPal ID PAY-123456789 not found' in data['error']
+    
+    @patch('app.controller.invoice_controller.InvoiceMessageService')
+    def test_refresh_invoices_success(self, mock_service_class, client):
+        """Test successful invoice refresh"""
+        # Mock service response
+        mock_service = Mock()
+        mock_service_class.return_value = mock_service
+        mock_service.refresh_invoices.return_value = {
+            'updated_count': 2,
+            'unfinished_invoices': [
+                {'id': 1, 'paypal_invoice_id': 'INV-123', 'status': 'DRAFT'}
+            ],
+            'completed_invoices': [
+                {'id': 2, 'paypal_invoice_id': 'INV-456', 'status': 'PAID'}
+            ]
+        }
+        
+        response = client.get('/invoice/refresh')
+        
+        assert response.status_code == 200
+        data = json.loads(response.data)
+        assert data['success'] is True
+        assert 'Refreshed 2 invoices' in data['message']
+        assert data['data']['updated_count'] == 2
+        assert len(data['data']['unfinished_invoices']) == 1
+        assert len(data['data']['completed_invoices']) == 1
+        
+        # Verify service was called correctly
+        mock_service.refresh_invoices.assert_called_once()
+
+    @patch('app.controller.invoice_controller.InvoiceMessageService')
+    def test_send_invoice_success(self, mock_service_class, client):
+        """Test successful invoice sending"""
+        # Mock service response
+        mock_service = Mock()
+        mock_service_class.return_value = mock_service
+        mock_service.send_invoice.return_value = {
+            'success': True,
+            'message': 'Invoice sent successfully',
+            'invoice_id': 'INV2-TS4S-WZ36-PNQZ-P6HU',
+            'status': 'SENT',
+            'send_to_recipient': True,
+            'send_to_invoicer': False,
+            'invoice_data': {
+                'id': 1,
+                'paypal_invoice_id': 'INV2-TS4S-WZ36-PNQZ-P6HU',
+                'status': 'SENT'
+            }
+        }
+        
+        response = client.post(
+            '/invoice/send/INV2-TS4S-WZ36-PNQZ-P6HU',
+            data=json.dumps({
+                'send_to_recipient': True,
+                'send_to_invoicer': False
+            }),
+            content_type='application/json'
+        )
+        
+        assert response.status_code == 200
+        data = json.loads(response.data)
+        assert data['success'] is True
+        assert 'Invoice sent successfully' in data['message']
+        assert data['data']['invoice_id'] == 'INV2-TS4S-WZ36-PNQZ-P6HU'
+        assert data['data']['status'] == 'SENT'
+        
+        # Verify service was called correctly
+        mock_service.send_invoice.assert_called_once_with(
+            'INV2-TS4S-WZ36-PNQZ-P6HU', True, False
+        )
+
+    @patch('app.controller.invoice_controller.InvoiceMessageService')
+    def test_send_invoice_not_found(self, mock_service_class, client):
+        """Test sending non-existent invoice"""
+        # Mock service raising exception
+        mock_service = Mock()
+        mock_service_class.return_value = mock_service
+        mock_service.send_invoice.side_effect = ValueError("Invoice not found")
+        
+        response = client.post(
+            '/invoice/send/INVALID-ID',
+            data=json.dumps({'send_to_recipient': True}),
+            content_type='application/json'
+        )
+        
+        assert response.status_code == 404
+        data = json.loads(response.data)
+        assert 'Invoice not found' in data['error']

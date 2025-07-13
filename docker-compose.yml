@@ -10,6 +10,8 @@ services:
       - ./backend/data:/app/data
     environment:
       - FLASK_ENV=development
+      - PAYPAL_CLIENT_ID=AS-ebd1R5DWVq41oE93kKeCOyg-MDi2Uo90dya51Lz4lvG9n-v_KX4_sNenEXgclgEl7EGqtz82jDr4D
+      - PAYPAL_CLIENT_SECRET=EKQf0-vRrztWZJyMtbndPvcY5N96quVogxzs8rda2c10ZOtkluOnJCc5UzxD-tt25FHjamuanNQNPWLb
     networks:
       - app-network
     restart: unless-stopped

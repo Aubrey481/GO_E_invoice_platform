@@ -5,6 +5,11 @@ from app.database import Base, engine
 from app.exceptions import AppError
 from flask_cors import CORS
 from dotenv import load_dotenv
+import traceback
+
+# Import models to ensure they are registered with SQLAlchemy
+from app.models.user_model import User
+from app.models.invoice_message_model import InvoiceMessage
 
 # Load environment variables
 load_dotenv()
@@ -27,7 +32,8 @@ def handle_app_error(e):
             "type": e.error_type,
             "message": e.message
         }
-    }
+    }#
+    
     return jsonify(response), e.status_code
 
 if __name__ == '__main__':

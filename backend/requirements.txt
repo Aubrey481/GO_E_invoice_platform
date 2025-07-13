@@ -8,3 +8,4 @@ pydantic
 pytest
 pytest-mock
 pytest-flask
+reportlab

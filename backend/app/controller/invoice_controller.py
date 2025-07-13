@@ -2,6 +2,8 @@ from flask import Blueprint, request, jsonify, send_file
 from pydantic import ValidationError
 from app.service.invoice_service import InvoiceService
 from app.utils.invoice_utils import create_invoice_from_form_data, create_preview_data
+from app.database import SessionLocal
+from app.service.invoice_message_service import InvoiceMessageService
 from io import BytesIO
 
 
@@ -9,8 +11,32 @@ invoice_bp = Blueprint('invoice', __name__)
 
 
 @invoice_bp.route('/generate', methods=['POST'])
-def generate_invoice():
-    """Generate invoice in PDF or XML format"""
+def create_draft_invoice():
+    """Create a draft invoice in PayPal and store in database"""
+    db = SessionLocal()
+    try:
+        data = request.get_json()
+        
+        # Create draft invoice using the service with storage
+        draft_result = InvoiceService.create_draft_invoice_with_storage(data, db)
+        
+        return jsonify({
+            'success': True,
+            'message': 'Draft invoice created successfully',
+            'data': draft_result
+        })
+        
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+    finally:
+        db.close()
+
+
+@invoice_bp.route('/export', methods=['POST'])
+def export_invoice():
+    """Export invoice in PDF or XML format"""
     try:
         data = request.get_json()
         format_type = data.get('format', 'pdf')  # Default to PDF
@@ -18,8 +44,8 @@ def generate_invoice():
         if format_type not in ['pdf', 'xml']:
             return jsonify({'error': 'Invalid format. Use "pdf" or "xml"'}), 400
         
-        # Generate invoice using the convenience method
-        invoice_content = InvoiceService.generate_from_form_data(data, format_type)
+        # Export invoice using the convenience method
+        invoice_content = InvoiceService.export_from_form_data(data, format_type)
         
         # Prepare file response
         file_buffer = BytesIO(invoice_content)
@@ -93,3 +119,123 @@ def validate_invoice():
         })
     except Exception as e:
         return jsonify({'error': str(e)}), 500
+
+
+@invoice_bp.route('/pending', methods=['GET'])
+def get_pending_invoices():
+    """Get pending invoices (DRAFT and SENT status)"""
+    db = SessionLocal()
+    try:
+        invoice_message_service = InvoiceMessageService(db)
+        pending_invoices = invoice_message_service.get_pending_invoices()
+        
+        return jsonify({
+            'success': True,
+            'data': pending_invoices
+        })
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+    finally:
+        db.close()
+
+
+@invoice_bp.route('/history', methods=['GET'])
+def get_history_invoices():
+    """Get history invoices (PAID and MARKED_AS_PAID status)"""
+    db = SessionLocal()
+    try:
+        invoice_message_service = InvoiceMessageService(db)
+        history_invoices = invoice_message_service.get_history_invoices()
+        
+        return jsonify({
+            'success': True,
+            'data': history_invoices
+        })
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+    finally:
+        db.close()
+
+
+@invoice_bp.route('/status/<paypal_invoice_id>', methods=['PUT'])
+def update_invoice_status(paypal_invoice_id):
+    """Update invoice status"""
+    db = SessionLocal()
+    try:
+        data = request.get_json()
+        new_status = data.get('status')
+        
+        if not new_status:
+            return jsonify({'error': 'Status is required'}), 400
+        
+        valid_statuses = ["DRAFT", "SENT", "PAID", "MARKED_AS_PAID"]
+        if new_status not in valid_statuses:
+            return jsonify({'error': f'Invalid status. Must be one of: {valid_statuses}'}), 400
+        
+        invoice_message_service = InvoiceMessageService(db)
+        updated_invoice = invoice_message_service.update_invoice_status(paypal_invoice_id, new_status)
+        
+        return jsonify({
+            'success': True,
+            'message': f'Invoice status updated to {new_status}',
+            'data': updated_invoice
+        })
+        
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 404
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+    finally:
+        db.close()
+
+
+@invoice_bp.route('/refresh', methods=['GET'])
+def refresh_invoices():
+    """Refresh invoice statuses from PayPal API and return updated unfinished invoices"""
+    db = SessionLocal()
+    try:
+        invoice_message_service = InvoiceMessageService(db)
+        refresh_result = invoice_message_service.refresh_invoices()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Refreshed {refresh_result["updated_count"]} invoices',
+            'data': refresh_result
+        })
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+    finally:
+        db.close()
+
+
+@invoice_bp.route('/send/<paypal_invoice_id>', methods=['POST'])
+def send_invoice(paypal_invoice_id):
+    """Send invoice to recipients via PayPal API"""
+    db = SessionLocal()
+    try:
+        data = request.get_json() or {}
+        send_to_recipient = data.get('send_to_recipient', True)
+        send_to_invoicer = data.get('send_to_invoicer', False)
+        
+        invoice_message_service = InvoiceMessageService(db)
+        send_result = invoice_message_service.send_invoice(
+            paypal_invoice_id, 
+            send_to_recipient, 
+            send_to_invoicer
+        )
+        
+        return jsonify({
+            'success': True,
+            'message': 'Invoice sent successfully',
+            'data': send_result
+        })
+        
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 404
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+    finally:
+        db.close()

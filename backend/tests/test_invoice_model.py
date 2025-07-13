@@ -12,7 +12,8 @@ class TestInvoiceItem:
         item = InvoiceItem(
             name="Test Service",
             quantity=2,
-            unit_cost=Decimal("100.00")
+            unit_cost=Decimal("100.00"),
+            description="Test description"
         )
         
         assert item.name == "Test Service"
@@ -24,7 +25,8 @@ class TestInvoiceItem:
         item = InvoiceItem(
             name="Test Service",
             quantity=3,
-            unit_cost=Decimal("25.50")
+            unit_cost=Decimal("25.50"),
+            description="Test description"
         )
         
         assert item.total_cost == Decimal("76.50")
@@ -35,7 +37,8 @@ class TestInvoiceItem:
             InvoiceItem(
                 name="Test Service",
                 quantity=-1,
-                unit_cost=Decimal("100.00")
+                unit_cost=Decimal("100.00"),
+                description="Test description"
             )
     
     def test_invoice_item_validation_negative_cost(self):
@@ -44,7 +47,8 @@ class TestInvoiceItem:
             InvoiceItem(
                 name="Test Service",
                 quantity=1,
-                unit_cost=Decimal("-100.00")
+                unit_cost=Decimal("-100.00"),
+                description="Test description"
             )
 
 
@@ -54,27 +58,31 @@ class TestInvoiceParty:
     def test_invoice_party_creation(self):
         """Test InvoiceParty creation"""
         party = InvoiceParty(
-            name="Test Company",
+            given_name="Test",
+            surname="Company",
             abn="12345678901",
-            contact_info="test@company.com"
+            contact_info="sb-07jii44254460@business.example.com"
         )
         
-        assert party.name == "Test Company"
+        assert party.given_name == "Test"
+        assert party.surname == "Company"
         assert party.abn == "12345678901"
-        assert party.contact_info == "test@company.com"
+        assert party.contact_info == "sb-07jii44254460@business.example.com"
     
     def test_invoice_party_minimal(self):
         """Test InvoiceParty with only required fields"""
-        party = InvoiceParty(name="Test Company")
+        party = InvoiceParty(given_name="Test", surname="Company")
         
-        assert party.name == "Test Company"
+        assert party.given_name == "Test"
+        assert party.surname == "Company"
         assert party.abn is None
         assert party.contact_info is None
+        assert party.email is None
     
     def test_invoice_party_validation_empty_name(self):
         """Test validation fails for empty name"""
         with pytest.raises(ValidationError):
-            InvoiceParty(name="")
+            InvoiceParty(given_name="", surname="Company")
 
 
 class TestInvoice:
@@ -83,21 +91,26 @@ class TestInvoice:
     def setup_method(self):
         """Setup test data"""
         self.supplier = InvoiceParty(
-            name="Test Company",
+            given_name="Test",
+            surname="Company",
             abn="12345678901",
-            contact_info="test@company.com"
+            contact_info="sb-07jii44254460@business.example.com",
+            email="sb-07jii44254460@business.example.com"
         )
         
         self.customer = InvoiceParty(
-            name="Customer Name",
-            contact_info="customer@email.com"
+            given_name="Customer",
+            surname="Name",
+            contact_info="sb-043jdq44107539@personal.example.com",
+            email="sb-043jdq44107539@personal.example.com"
         )
         
         self.items = [
             InvoiceItem(
                 name="Test Service",
                 quantity=2,
-                unit_cost=Decimal("100.00")
+                unit_cost=Decimal("100.00"),
+                description="Test description"
             )
         ]
         
@@ -107,17 +120,19 @@ class TestInvoice:
             supplier=self.supplier,
             customer=self.customer,
             items=self.items,
-            tax_amount=Decimal("20.00")
+            tax_percentage=Decimal("20.00")
         )
     
     def test_invoice_creation(self):
         """Test Invoice creation"""
         assert self.invoice.invoice_number == "INV-001"
         assert self.invoice.issue_date == "2024-01-01"
-        assert self.invoice.supplier.name == "Test Company"
-        assert self.invoice.customer.name == "Customer Name"
+        assert self.invoice.supplier.given_name == "Test"
+        assert self.invoice.supplier.surname == "Company"
+        assert self.invoice.customer.given_name == "Customer"
+        assert self.invoice.customer.surname == "Name"
         assert len(self.invoice.items) == 1
-        assert self.invoice.tax_amount == Decimal("20.00")
+        assert self.invoice.tax_percentage == Decimal("20.00")
     
     def test_subtotal_calculation(self):
         """Test subtotal calculation"""
@@ -125,7 +140,7 @@ class TestInvoice:
     
     def test_total_amount_calculation(self):
         """Test total amount calculation"""
-        assert self.invoice.total_amount == Decimal("220.00")  # 200.00 + 20.00
+        assert self.invoice.total_amount == Decimal("240.00")  # 200.00 + (20% of 200.00 = 40.00)
     
     def test_validation_success(self):
         """Test successful validation"""
@@ -163,5 +178,5 @@ class TestInvoice:
                 supplier=self.supplier,
                 customer=self.customer,
                 items=self.items,
-                tax_amount=Decimal("-10.00")
+                tax_percentage=Decimal("-10.00")
             )
