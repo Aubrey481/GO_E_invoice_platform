@@ -7,7 +7,7 @@
       <!-- 居中的标题 -->
       <div style="position: absolute; left: 50%; transform: translateX(-50%);">
         <h1 style="font-size: 32px; font-style: italic; font-weight: bold; color: black; margin: 0;">
-          E-invoice platform
+          GO E-INVOICE
         </h1>
       </div>
 
