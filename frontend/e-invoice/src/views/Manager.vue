@@ -14,8 +14,8 @@
       <!-- 右上角用户按钮 -->
       <div style="position: absolute; top: 20px; right: 30px;">
         <div @click="toggleUserMenu"
-          style="background-color: #6cc5bd; color: white; padding: 10px 20px; border-radius: 50%; text-align: center; cursor: pointer;">
-          User
+          style="background-color: #0f068f; color: white; padding: 10px 20px; border-radius: 50%; text-align: center; cursor: pointer;">
+          USER
         </div>
 
         <!-- 下拉菜单 -->
@@ -43,8 +43,6 @@
             </el-icon> Invoice History List</el-menu-item>
           <el-menu-item index="/manager/my">My Invoices</el-menu-item>
           <el-menu-item index="/manager/create">Create an Invoice</el-menu-item>
-          <el-menu-item index="/manager/verify">Verify an Invoice</el-menu-item>
-          <el-menu-item index="/manager/send">Send an Invoice</el-menu-item>
         </el-menu>
       </div>
       <!-- end of Navigation -->

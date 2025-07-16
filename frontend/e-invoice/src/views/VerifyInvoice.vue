@@ -1,1 +1,0 @@
-<template><div>Verify Invoices Page</div></template>

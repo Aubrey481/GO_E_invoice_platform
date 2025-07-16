@@ -1,1 +1,0 @@
-<template><div>Send Invoices Page</div></template>
