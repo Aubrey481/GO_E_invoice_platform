@@ -2,7 +2,7 @@
   <!-- 外层大背景容器 -->
   <div class="login-wrapper">
     <!-- 页面顶部大标题 -->
-    <h1 class="page-title">Welcome to E-invoice platform</h1>
+    <h1 class="page-title">Welcome to GO E-INVOICE</h1>
 
     <!-- 登录表单容器 -->
     <div class="login-container">
@@ -31,8 +31,8 @@
         </el-form-item>
 
         <div class="form-footer">
-          <el-button type="text" @click="goToSignup">Register an account</el-button>
-          <el-button type="primary" @click="handleLogin">Log in</el-button>
+          <el-button type="text" @click="goToSignup">Register</el-button>
+          <el-button type="primary" @click="handleLogin">Login</el-button>
         </div>
 
       </el-form>

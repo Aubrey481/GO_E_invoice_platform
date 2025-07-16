@@ -1,7 +1,7 @@
 <template>
   <div class="signup-wrapper">
-    <h1 class="page-title">Welcome to E-invoice platform</h1>
-    <h2 class="page-title">Let's get you started</h2>
+    <h1 class="page-title">Welcome to GO E-INVOICE</h1>
+    <h2 class="page-title">Let's get you started!</h2>
 
     <div class="signup-container">
       <h2>Register</h2>
