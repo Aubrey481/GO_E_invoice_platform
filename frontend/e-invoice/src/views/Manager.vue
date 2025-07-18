@@ -40,9 +40,16 @@
             </el-icon> Homepage</el-menu-item>
           <el-menu-item index="/manager/history"><el-icon>
               <Document />
-            </el-icon> Invoice History List</el-menu-item>
-          <el-menu-item index="/manager/my">My Invoices</el-menu-item>
-          <el-menu-item index="/manager/create">Create an Invoice</el-menu-item>
+            </el-icon> History</el-menu-item>
+          <el-menu-item index="/manager/my">
+            <el-icon size="20px" color="#00f">
+              <Management />
+            </el-icon>
+            My Invoices</el-menu-item>
+          <el-menu-item index="/manager/create">
+            <el-icon size="20px" color="#00f">
+                <Edit />
+            </el-icon>Create an Invoice</el-menu-item>
         </el-menu>
       </div>
       <!-- end of Navigation -->
@@ -64,6 +71,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { Reading, Collection } from '@element-plus/icons-vue';
 
 const router = useRouter()
 
