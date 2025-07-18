@@ -5,16 +5,19 @@
       style="height: 100px; background-color: #DBF4FF; display: flex; align-items: center; justify-content: center; position: relative;">
 
       <!-- 居中的标题 -->
-      <div style="position: absolute; left: 50%; transform: translateX(-50%);">
-        <h1 style="font-size: 32px; font-style: italic; font-weight: bold; color: black; margin: 0;">
-          GO E-INVOICE
-        </h1>
-      </div>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 10px;">
+      <!-- LOGO 图片区域 -->
+      <img :src="logo" alt="Logo" style="width: 100px; height: 100px; object-fit: contain;" />
+      <!-- 标题文字 -->
+      <h1 style="font-size: 24px; font-style: italic; font-weight: bold; color: black;">
+        GO E-INVOICE
+      </h1>
+    </div>
 
       <!-- 右上角用户按钮 -->
       <div style="position: absolute; top: 20px; right: 30px;">
         <div @click="toggleUserMenu"
-          style="background-color: #0f068f; color: white; padding: 10px 20px; border-radius: 50%; text-align: center; cursor: pointer;">
+          style="background-color: #0689d5; color: white; padding: 10px 20px; border-radius: 50%; text-align: center; cursor: pointer;">
           USER
         </div>
 
@@ -39,8 +42,8 @@
               <House />
             </el-icon> Homepage</el-menu-item>
           <el-menu-item index="/manager/history"><el-icon>
-              <Document />
-            </el-icon> History</el-menu-item>
+              <Edit />
+            </el-icon> Create an Invoice</el-menu-item>
           <el-menu-item index="/manager/my">
             <el-icon size="20px" color="#00f">
               <Management />
@@ -48,8 +51,8 @@
             My Invoices</el-menu-item>
           <el-menu-item index="/manager/create">
             <el-icon size="20px" color="#00f">
-                <Edit />
-            </el-icon>Create an Invoice</el-menu-item>
+                <Document />
+            </el-icon>Send History</el-menu-item>
         </el-menu>
       </div>
       <!-- end of Navigation -->
@@ -72,6 +75,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Reading, Collection } from '@element-plus/icons-vue';
+import logo from '@/assets/imgs/logo.png'
 
 const router = useRouter()
 

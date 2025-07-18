@@ -8,7 +8,8 @@ WORKDIR /app
 COPY package*.json ./
 
 # Install ALL dependencies (including devDependencies for Vite)
-RUN npm ci
+# RUN npm ci
+RUN npm install
 
 # Copy source code
 COPY . .

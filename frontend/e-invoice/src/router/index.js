@@ -12,9 +12,9 @@ const router = createRouter({
       component: import('../views/Manager.vue'),
       children: [
         { path: 'home', component: import('../views/Home.vue') },
-        { path: 'history', component: import('../views/History.vue') },
+        { path: 'history', component: import('../views/CreateInvoice.vue') },
         { path: 'my', component: import('../views/MyInvoices.vue') },
-        { path: 'create', component: import('../views/CreateInvoice.vue') },
+        { path: 'create', component: import('../views/History.vue') },
         { path: 'userinfo', component: () => import('../views/UserInfo.vue') }
       ]
     },
