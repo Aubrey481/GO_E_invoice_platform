@@ -77,6 +77,7 @@ import { useRouter } from 'vue-router'
 const router = useRouter()
 
 const initialForm = {
+  invoiceNumber: '',
   invoiceNote: '',
   terms: '',
   supplierGivenName: '',
@@ -104,7 +105,8 @@ const requiredFields = [
 ]
 
 const leftFields = {
-  invoiceNote: 'Invoice Title',
+  invoiceNote: 'Invoice Note',
+  invoiceNumber: 'Invoice Number',
   terms: 'Terms',
   supplierGivenName: 'Supplier Given Name',
   supplierSurname: 'Supplier Surname',
@@ -121,6 +123,7 @@ const getFieldTitle = (key) => {
     customerEmail: 'Required, must be valid email',
     issueDate: 'Required',
     invoiceNote: 'Optional',
+    invoiceNumber: 'Optional',
     terms: 'Optional'
   }
   return map[key] || 'Required'
@@ -174,7 +177,7 @@ const handleSubmit = async () => {
     const result = await gen.json()
     if (gen.ok && result.success) {
       ElMessage.success('Invoice created successfully!')
-      router.push('/my-invoices')
+      router.push('/manager/my')
     } else {
       ElMessage.error('Invoice creation failed: ' + (result.error || 'Unknown error'))
     }

@@ -64,8 +64,8 @@
     loading.value = true
     try {
       const [pendingRes, historyRes] = await Promise.all([
-        axios.get('/pending'),
-        axios.get('/history')
+        axios.get('/invoice/pending'), 
+        axios.get('/invoice/history')  
       ])
       invoices.value = [...pendingRes.data.data, ...historyRes.data.data]
     } catch (err) {
@@ -77,7 +77,7 @@
   
   const refreshInvoices = async () => {
     try {
-      await axios.get('/refresh')
+      await axios.get('/invoice/refresh')
       await fetchInvoices()
       ElMessage.success('Refreshed successfully')
     } catch (err) {
@@ -86,12 +86,12 @@
   }
   
   const viewInvoice = (invoice) => {
-    window.location.href = `/preview?invoiceNumber=${invoice.invoiceNumber}`
+    window.location.href = `/invoice/preview?invoiceNumber=${invoice.invoiceNumber}`
   }
   
   const sendInvoice = async (invoice) => {
     try {
-      await axios.post(`/send/${invoice.paypalInvoiceId}`)
+      await axios.post(`/invoice/send/${invoice.paypalInvoiceId}`)
       ElMessage.success('Invoice sent')
       await fetchInvoices()
     } catch (err) {
@@ -102,7 +102,7 @@
   const download = async (invoice, format) => {
     try {
       const response = await axios.post(
-        '/export',
+        '/invoice/export',
         {
           invoiceNumber: invoice.invoiceNumber,
           format

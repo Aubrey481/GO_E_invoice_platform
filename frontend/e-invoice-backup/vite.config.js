@@ -1,13 +1,10 @@
 import { fileURLToPath, URL } from 'node:url'
-
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
 import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 
-
-// https://vite.dev/config/
 export default defineConfig({
   plugins: [
     vue(),
@@ -15,13 +12,11 @@ export default defineConfig({
       resolvers: [ElementPlusResolver()],
     }),
     Components({
-      resolvers:[
-        ElementPlusResolver({importStyle:"sass"})
-      ],
+      resolvers: [ElementPlusResolver({ importStyle: 'sass' })],
     }),
   ],
   css: {
-    preprocessorOptions:{
+    preprocessorOptions: {
       scss: {
         additionalData: '@use "@/assets/css/index.scss" as *;'
       },
@@ -30,6 +25,14 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url))
+    },
+  },
+  server: {
+    proxy: {
+      '/invoice': {
+        target: 'http://localhost:5020',
+        changeOrigin: true,
+      },
     },
   },
 })
