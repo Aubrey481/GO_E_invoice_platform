@@ -87,6 +87,7 @@ const handleLogin = () => {
             ElMessage.error('Login failed.')
           }
         } else {
+          localStorage.setItem('userId', data.user_id)
           ElMessage.success('Login success!')
           setTimeout(() => router.push('/manager/home'), 1000)
         }

@@ -54,7 +54,7 @@
   const fetchSendHistory = async () => {
     loading.value = true
     try {
-      const response = await axios.get('/history')
+      const response = await axios.get('/invoice/history')
       // 只展示 status 是 PAID 或 MARKED_AS_PAID 的发票
       invoices.value = response.data.data.filter(invoice =>
         ['PAID', 'MARKED_AS_PAID'].includes(invoice.status)
