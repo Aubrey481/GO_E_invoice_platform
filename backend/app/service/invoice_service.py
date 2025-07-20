@@ -601,14 +601,14 @@ class InvoiceService:
         }
 
     @classmethod
-    def create_draft_invoice_with_storage(cls, form_data: Dict, db_session) -> Dict:
+    def create_draft_invoice_with_storage(cls, form_data: Dict, db_session, user_id: int) -> Dict:
         """
         Create a draft invoice and store it in the database
         
         Args:
             form_data: Raw form data dictionary
             db_session: Database session
-            
+            user_id: ID of the user creating the invoice
         Returns:
             Dict: Draft invoice data with database storage info
         """
@@ -625,6 +625,7 @@ class InvoiceService:
 
             # Store in database with actual status
             stored_invoice = invoice_message_service.create_invoice_message(
+                user_id=user_id,
                 paypal_invoice_id=draft_result["invoice_id"],
                 invoice_number=form_data.get('invoiceNumber', ''),
                 invoice_data=form_data,

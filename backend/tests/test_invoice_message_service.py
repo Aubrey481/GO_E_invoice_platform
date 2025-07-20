@@ -47,6 +47,7 @@ class TestInvoiceMessageService:
         
         # Test
         result = service.create_invoice_message(
+            user_id=1,
             paypal_invoice_id='PAY-123456789',
             invoice_number='INV-001',
             invoice_data=self.sample_form_data,
@@ -102,7 +103,7 @@ class TestInvoiceMessageService:
         mock_repo.get_all_invoices.return_value = [mock_invoice1, mock_invoice2, mock_invoice3]
         
         # Test
-        result = service.get_pending_invoices()
+        result = service.get_pending_invoices(user_id=1)
         
         # Assertions
         assert len(result) == 2  # Only draft and sent, not paid
@@ -151,7 +152,7 @@ class TestInvoiceMessageService:
         mock_repo.get_all_invoices.return_value = [mock_invoice1, mock_invoice2, mock_invoice3]
         
         # Test
-        result = service.get_history_invoices()
+        result = service.get_history_invoices(user_id=1)
         
         # Assertions
         assert len(result) == 2  # Only paid and marked_as_paid, not draft
@@ -184,14 +185,14 @@ class TestInvoiceMessageService:
         mock_repo.update_invoice_status.return_value = mock_invoice
         
         # Test
-        result = service.update_invoice_status('PAY-123456789', 'SENT')
+        result = service.update_invoice_status(user_id=1, paypal_invoice_id='PAY-123456789', new_status='SENT')
         
         # Assertions
         assert result['status'] == 'SENT'
         assert result['paypal_invoice_id'] == 'PAY-123456789'
         
         # Verify repository was called
-        mock_repo.update_invoice_status.assert_called_once_with('PAY-123456789', 'SENT')
+        mock_repo.update_invoice_status.assert_called_once_with(1, 'PAY-123456789', 'SENT')
     
     @patch('app.service.invoice_message_service.InvoiceMessageRepository')
     def test_update_invoice_status_not_found(self, mock_repo_class):
@@ -208,7 +209,7 @@ class TestInvoiceMessageService:
         
         # Test
         with pytest.raises(ValueError, match="Invoice with PayPal ID PAY-123456789 not found"):
-            service.update_invoice_status('PAY-123456789', 'SENT')
+            service.update_invoice_status(user_id=1, paypal_invoice_id='PAY-123456789', new_status='SENT')
     
     @patch('app.service.invoice_service.PayPalAPI')
     @patch('app.service.invoice_message_service.InvoiceMessageRepository')
@@ -253,7 +254,7 @@ class TestInvoiceMessageService:
         mock_paypal_class.get_invoice_status.side_effect = ['draft', 'paid', 'sent']
         
         # Test
-        result = service.refresh_invoices()
+        result = service.refresh_invoices(user_id=1)
         
         # Assertions
         assert result['updated_count'] == 1  # Only INV-002 changed from SENT to paid
@@ -262,7 +263,7 @@ class TestInvoiceMessageService:
         
         # Verify repository calls
         mock_repo.get_all_invoices.assert_called_once()
-        mock_repo.update_invoice_status.assert_called_once_with('PAY-987654321', 'paid')
+        mock_repo.update_invoice_status.assert_called_once_with(1, 'PAY-987654321', 'paid')
         
         # Verify PayPal API calls
         assert mock_paypal_class.get_invoice_status.call_count == 3
@@ -294,7 +295,7 @@ class TestInvoiceMessageService:
         mock_paypal_class.get_invoice_status.side_effect = Exception("PayPal API Error")
         
         # Test
-        result = service.refresh_invoices()
+        result = service.refresh_invoices(user_id=1)
         
         # Assertions - should keep current status when PayPal fails
         assert result['updated_count'] == 0

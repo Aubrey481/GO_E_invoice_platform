@@ -1,4 +1,4 @@
-from flask import Blueprint, request, jsonify, send_file
+from flask import Blueprint, request, jsonify, send_file, session
 from pydantic import ValidationError
 from app.service.invoice_service import InvoiceService
 from app.utils.invoice_utils import create_invoice_from_form_data, create_preview_data
@@ -15,10 +15,13 @@ def create_draft_invoice():
     """Create a draft invoice in PayPal and store in database"""
     db = SessionLocal()
     try:
+        if 'user_id' not in session:
+            return jsonify({'error': 'Authentication required'}), 401
         data = request.get_json()
+        user_id = session['user_id']
         
         # Create draft invoice using the service with storage
-        draft_result = InvoiceService.create_draft_invoice_with_storage(data, db)
+        draft_result = InvoiceService.create_draft_invoice_with_storage(data, db, user_id=user_id)
         
         return jsonify({
             'success': True,
@@ -126,8 +129,11 @@ def get_pending_invoices():
     """Get pending invoices (DRAFT and SENT status)"""
     db = SessionLocal()
     try:
+        if 'user_id' not in session:
+            return jsonify({'error': 'Authentication required'}), 401
+        user_id = session['user_id']
         invoice_message_service = InvoiceMessageService(db)
-        pending_invoices = invoice_message_service.get_pending_invoices()
+        pending_invoices = invoice_message_service.get_pending_invoices(user_id=user_id)
         
         return jsonify({
             'success': True,
@@ -145,8 +151,11 @@ def get_history_invoices():
     """Get history invoices (PAID and MARKED_AS_PAID status)"""
     db = SessionLocal()
     try:
+        if 'user_id' not in session:
+            return jsonify({'error': 'Authentication required'}), 401
+        user_id = session['user_id']
         invoice_message_service = InvoiceMessageService(db)
-        history_invoices = invoice_message_service.get_history_invoices()
+        history_invoices = invoice_message_service.get_history_invoices(user_id=user_id)
         
         return jsonify({
             'success': True,
@@ -161,28 +170,25 @@ def get_history_invoices():
 
 @invoice_bp.route('/status/<paypal_invoice_id>', methods=['PUT'])
 def update_invoice_status(paypal_invoice_id):
-    """Update invoice status"""
     db = SessionLocal()
     try:
+        if 'user_id' not in session:
+            return jsonify({'error': 'Authentication required'}), 401
+        user_id = session['user_id']
         data = request.get_json()
         new_status = data.get('status')
-        
         if not new_status:
             return jsonify({'error': 'Status is required'}), 400
-        
         valid_statuses = ["DRAFT", "SENT", "PAID", "MARKED_AS_PAID"]
         if new_status not in valid_statuses:
             return jsonify({'error': f'Invalid status. Must be one of: {valid_statuses}'}), 400
-        
         invoice_message_service = InvoiceMessageService(db)
-        updated_invoice = invoice_message_service.update_invoice_status(paypal_invoice_id, new_status)
-        
+        updated_invoice = invoice_message_service.update_invoice_status(user_id, paypal_invoice_id, new_status)
         return jsonify({
             'success': True,
             'message': f'Invoice status updated to {new_status}',
             'data': updated_invoice
         })
-        
     except ValueError as e:
         return jsonify({'error': str(e)}), 404
     except Exception as e:
@@ -196,8 +202,11 @@ def refresh_invoices():
     """Refresh invoice statuses from PayPal API and return updated unfinished invoices"""
     db = SessionLocal()
     try:
+        if 'user_id' not in session:
+            return jsonify({'error': 'Authentication required'}), 401
+        user_id = session['user_id']
         invoice_message_service = InvoiceMessageService(db)
-        refresh_result = invoice_message_service.refresh_invoices()
+        refresh_result = invoice_message_service.refresh_invoices(user_id=user_id)
         
         return jsonify({
             'success': True,
@@ -213,26 +222,26 @@ def refresh_invoices():
 
 @invoice_bp.route('/send/<paypal_invoice_id>', methods=['POST'])
 def send_invoice(paypal_invoice_id):
-    """Send invoice to recipients via PayPal API"""
     db = SessionLocal()
     try:
+        if 'user_id' not in session:
+            return jsonify({'error': 'Authentication required'}), 401
+        user_id = session['user_id']
         data = request.get_json() or {}
         send_to_recipient = data.get('send_to_recipient', True)
         send_to_invoicer = data.get('send_to_invoicer', False)
-        
         invoice_message_service = InvoiceMessageService(db)
         send_result = invoice_message_service.send_invoice(
+            user_id,
             paypal_invoice_id, 
             send_to_recipient, 
             send_to_invoicer
         )
-        
         return jsonify({
             'success': True,
             'message': 'Invoice sent successfully',
             'data': send_result
         })
-        
     except ValueError as e:
         return jsonify({'error': str(e)}), 404
     except Exception as e:

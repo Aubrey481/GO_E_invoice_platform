@@ -16,6 +16,7 @@ load_dotenv()
 
 
 app = Flask(__name__)
+app.secret_key = 'super-secret-key-2024'  # Added for session support
 CORS(app)
 app.register_blueprint(auth_bp)
 app.register_blueprint(invoice_bp, url_prefix='/invoice')

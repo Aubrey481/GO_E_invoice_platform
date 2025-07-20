@@ -12,6 +12,7 @@ def app():
     app = Flask(__name__)
     app.register_blueprint(invoice_bp, url_prefix='/invoice')
     app.config['TESTING'] = True
+    app.config['SECRET_KEY'] = 'test'  # Enable session support
     return app
 
 
@@ -53,6 +54,9 @@ class TestInvoiceController:
             'preview_data': {'invoice_number': 'INV-001'}
         }
         
+        with client.session_transaction() as sess:
+            sess['user_id'] = 1
+        
         response = client.post(
             '/invoice/generate',
             data=json.dumps(self.valid_invoice_data),
@@ -76,6 +80,9 @@ class TestInvoiceController:
         """Test handling of service errors in draft creation"""
         # Mock service raising exception
         mock_create_draft.side_effect = ValueError("API Error")
+        
+        with client.session_transaction() as sess:
+            sess['user_id'] = 1
         
         response = client.post(
             '/invoice/generate',
@@ -358,6 +365,9 @@ class TestInvoiceController:
         
         mock_service.get_pending_invoices.return_value = mock_pending_invoices
         
+        with client.session_transaction() as sess:
+            sess['user_id'] = 1
+        
         response = client.get('/invoice/pending')
         
         assert response.status_code == 200
@@ -399,6 +409,9 @@ class TestInvoiceController:
         
         mock_service.get_history_invoices.return_value = mock_history_invoices
         
+        with client.session_transaction() as sess:
+            sess['user_id'] = 1
+        
         response = client.get('/invoice/history')
         
         assert response.status_code == 200
@@ -430,6 +443,9 @@ class TestInvoiceController:
         
         mock_service.update_invoice_status.return_value = mock_updated_invoice
         
+        with client.session_transaction() as sess:
+            sess['user_id'] = 1
+        
         response = client.put(
             '/invoice/status/PAY-123456789',
             data=json.dumps({'status': 'SENT'}),
@@ -443,10 +459,12 @@ class TestInvoiceController:
         assert data['data']['status'] == 'SENT'
         
         # Verify service was called
-        mock_service.update_invoice_status.assert_called_once_with('PAY-123456789', 'SENT')
+        mock_service.update_invoice_status.assert_called_once_with(1, 'PAY-123456789', 'SENT')
     
     def test_update_invoice_status_missing_status(self, client):
         """Test status update with missing status field"""
+        with client.session_transaction() as sess:
+            sess['user_id'] = 1
         response = client.put(
             '/invoice/status/PAY-123456789',
             data=json.dumps({}),
@@ -459,6 +477,8 @@ class TestInvoiceController:
     
     def test_update_invoice_status_invalid_status(self, client):
         """Test status update with invalid status"""
+        with client.session_transaction() as sess:
+            sess['user_id'] = 1
         response = client.put(
             '/invoice/status/PAY-123456789',
             data=json.dumps({'status': 'INVALID_STATUS'}),
@@ -477,6 +497,9 @@ class TestInvoiceController:
         mock_service_class.return_value = mock_service
         
         mock_service.update_invoice_status.side_effect = ValueError("Invoice with PayPal ID PAY-123456789 not found")
+        
+        with client.session_transaction() as sess:
+            sess['user_id'] = 1
         
         response = client.put(
             '/invoice/status/PAY-123456789',
@@ -503,6 +526,9 @@ class TestInvoiceController:
                 {'id': 2, 'paypal_invoice_id': 'INV-456', 'status': 'PAID'}
             ]
         }
+        
+        with client.session_transaction() as sess:
+            sess['user_id'] = 1
         
         response = client.get('/invoice/refresh')
         
@@ -537,6 +563,9 @@ class TestInvoiceController:
             }
         }
         
+        with client.session_transaction() as sess:
+            sess['user_id'] = 1
+        
         response = client.post(
             '/invoice/send/INV2-TS4S-WZ36-PNQZ-P6HU',
             data=json.dumps({
@@ -554,9 +583,7 @@ class TestInvoiceController:
         assert data['data']['status'] == 'SENT'
         
         # Verify service was called correctly
-        mock_service.send_invoice.assert_called_once_with(
-            'INV2-TS4S-WZ36-PNQZ-P6HU', True, False
-        )
+        mock_service.send_invoice.assert_called_once_with(1, 'INV2-TS4S-WZ36-PNQZ-P6HU', True, False)
 
     @patch('app.controller.invoice_controller.InvoiceMessageService')
     def test_send_invoice_not_found(self, mock_service_class, client):
@@ -565,6 +592,9 @@ class TestInvoiceController:
         mock_service = Mock()
         mock_service_class.return_value = mock_service
         mock_service.send_invoice.side_effect = ValueError("Invoice not found")
+        
+        with client.session_transaction() as sess:
+            sess['user_id'] = 1
         
         response = client.post(
             '/invoice/send/INVALID-ID',

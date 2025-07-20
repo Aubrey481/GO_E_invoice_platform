@@ -10,7 +10,7 @@ class InvoiceMessageService:
         self.db = db
         self.repository = InvoiceMessageRepository(db)
     
-    def create_invoice_message(self, paypal_invoice_id: str, invoice_number: str, 
+    def create_invoice_message(self, user_id: int, paypal_invoice_id: str, invoice_number: str, 
                               invoice_data: Dict[str, Any], status: str = "DRAFT") -> Dict[str, Any]:
         """Create a new invoice message with preview data"""
         # Generate preview data from invoice data
@@ -20,6 +20,7 @@ class InvoiceMessageService:
         
         # Create and store in database
         db_invoice_message = self.repository.create_invoice_message(
+            user_id=user_id,
             paypal_invoice_id=paypal_invoice_id,
             invoice_number=invoice_number,
             invoice_data=invoice_data,
@@ -36,10 +37,10 @@ class InvoiceMessageService:
             "created_at": db_invoice_message.created_at.isoformat() if db_invoice_message.created_at else None
         }
     
-    def get_pending_invoices(self) -> List[Dict[str, Any]]:
+    def get_pending_invoices(self, user_id: int) -> List[Dict[str, Any]]:
         """Get invoices that are not completed (not paid, marked_as_paid, or partially_refunded)"""
         # Get all invoices and filter by status
-        all_invoices = self.repository.get_all_invoices()
+        all_invoices = self.repository.get_all_invoices(user_id)
         completed_statuses = ["paid", "marked_as_paid", "partially_refunded"]
         
         pending_invoices = [
@@ -59,10 +60,10 @@ class InvoiceMessageService:
             for invoice in pending_invoices
         ]
     
-    def get_history_invoices(self) -> List[Dict[str, Any]]:
+    def get_history_invoices(self, user_id: int) -> List[Dict[str, Any]]:
         """Get invoices that are completed (paid, marked_as_paid, or partially_refunded)"""
         # Get all invoices and filter by status
-        all_invoices = self.repository.get_all_invoices()
+        all_invoices = self.repository.get_all_invoices(user_id)
         completed_statuses = ["paid", "marked_as_paid", "partially_refunded"]
         
         history_invoices = [
@@ -82,9 +83,9 @@ class InvoiceMessageService:
             for invoice in history_invoices
         ]
     
-    def update_invoice_status(self, paypal_invoice_id: str, new_status: str) -> Dict[str, Any]:
+    def update_invoice_status(self, user_id: int, paypal_invoice_id: str, new_status: str) -> Dict[str, Any]:
         """Update invoice status"""
-        invoice_message = self.repository.update_invoice_status(paypal_invoice_id, new_status)
+        invoice_message = self.repository.update_invoice_status(user_id, paypal_invoice_id, new_status)
         
         if invoice_message:
             return {
@@ -98,7 +99,7 @@ class InvoiceMessageService:
         else:
             raise ValueError(f"Invoice with PayPal ID {paypal_invoice_id} not found")
 
-    def refresh_invoices(self) -> Dict[str, Any]:
+    def refresh_invoices(self, user_id: int) -> Dict[str, Any]:
         """
         Refresh invoice statuses from PayPal API and return updated unfinished invoices
         
@@ -111,7 +112,7 @@ class InvoiceMessageService:
         from app.service.invoice_service import PayPalAPI
         
         # Get all invoices from database
-        all_invoices = self.repository.get_all_invoices()
+        all_invoices = self.repository.get_all_invoices(user_id)
         
         updated_count = 0
         completed_invoices = []
@@ -130,7 +131,7 @@ class InvoiceMessageService:
                 
                 # Update if status has changed
                 if paypal_status_lower != invoice.status.lower():
-                    self.repository.update_invoice_status(invoice.paypal_invoice_id, paypal_status_lower)
+                    self.repository.update_invoice_status(user_id, invoice.paypal_invoice_id, paypal_status_lower)
                     updated_count += 1
                     
                     # Check if invoice was just completed
@@ -210,11 +211,12 @@ class InvoiceMessageService:
             "not_found_ids": result["not_found_ids"]
         }
 
-    def send_invoice(self, paypal_invoice_id: str, send_to_recipient: bool = True, send_to_invoicer: bool = False) -> Dict[str, Any]:
+    def send_invoice(self, user_id: int, paypal_invoice_id: str, send_to_recipient: bool = True, send_to_invoicer: bool = False) -> Dict[str, Any]:
         """
         Send invoice to recipients and update database status
         
         Args:
+            user_id: ID of the user
             paypal_invoice_id: PayPal invoice ID
             send_to_recipient: Whether to send to the recipient (customer)
             send_to_invoicer: Whether to send to the invoicer (supplier)
@@ -229,7 +231,7 @@ class InvoiceMessageService:
         
         # Update status in database to SENT
         # The send_result should contain "SENT" status after successful send
-        updated_invoice = self.update_invoice_status(paypal_invoice_id, send_result["status"])
+        updated_invoice = self.update_invoice_status(user_id, paypal_invoice_id, send_result["status"])
         
         return {
             "success": True,

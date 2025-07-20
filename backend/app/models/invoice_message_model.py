@@ -1,5 +1,5 @@
 # models/invoice_message_model.py
-from sqlalchemy import Column, Integer, String, Text, DateTime, Float, JSON
+from sqlalchemy import Column, Integer, String, Text, DateTime, Float, JSON, ForeignKey
 from sqlalchemy.sql import func
 from app.database import Base
 
@@ -8,6 +8,7 @@ class InvoiceMessage(Base):
     __tablename__ = "invoice_messages"
 
     id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey('users.id'), nullable=False, index=True)  # New: associate with user
     paypal_invoice_id = Column(String, unique=True, nullable=False, index=True)
     invoice_number = Column(String, nullable=False, index=True)
     status = Column(String, nullable=False, default="DRAFT")  # DRAFT, SENT, PAID, MARKED_AS_PAID

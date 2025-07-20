@@ -1,4 +1,4 @@
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, session
 from app.service.auth_service import AuthService
 from app.exceptions import ValidationError 
 
@@ -25,6 +25,8 @@ def login():
     password = data.get('password')
 
     result = auth_service.login(email, password)
+    if result.get('user_id'):
+        session['user_id'] = result['user_id']
     return jsonify(result), 200
 
 
