@@ -53,6 +53,25 @@
 
     </el-table>
   </div>
+  <el-dialog
+    v-model="previewDialogVisible"
+    title="Invoice Preview"
+    width="600px"
+  >
+    <div v-if="previewData">
+      <p><strong>Customer:</strong> {{ previewData.customer }}</p>
+      <p><strong>Total:</strong> ${{ previewData.total }}</p>
+      <p><strong>Items:</strong></p>
+      <ul>
+        <li v-for="(item, index) in previewData.items" :key="index">
+          {{ item.name }} - {{ item.quantity }} x ${{ item.unit_price }}
+        </li>
+      </ul>
+    </div>
+    <template #footer>
+      <el-button @click="previewDialogVisible = false">Close</el-button>
+    </template>
+  </el-dialog>
 </template>
 
 <script setup>
@@ -72,7 +91,7 @@ const fetchInvoices = async () => {
   try {
     const [pendingRes, historyRes] = await Promise.all([
       axios.get('/invoice/pending'),
-      axios.get('/invoice/history')
+      axios.get('/invoice/history'),
     ])
 
     console.log('pendingRes.data:', pendingRes.data)
@@ -84,10 +103,10 @@ const fetchInvoices = async () => {
 
     invoices.value = allInvoices
 
-    //invoices.value = allInvoices.filter(inv => {
-      //const invoiceUserId = inv?.user_id || inv?.invoice?.user_id
-      //return invoiceUserId && String(invoiceUserId) === userId
-    //})
+    // invoices.value = allInvoices.filter(inv => {
+    //   const invoiceUserId = inv?.user_id || inv?.invoice?.user_id
+    //   return invoiceUserId && String(invoiceUserId) === userId
+    // })
 
   } catch (err) {
     console.error(err)
@@ -107,19 +126,52 @@ const refreshInvoices = async () => {
   }
 }
 
-const viewInvoice = (invoice) => {
-  window.location.href = `/invoice/preview?invoiceNumber=${invoice.invoiceNumber}`
-}
+// const viewInvoice = (invoice) => {
+//   window.location.href = `http://localhost:5020/invoice/preview?invoiceNumber=${invoice.invoiceNumber}`
+// }
+const previewDialogVisible = ref(false)
+const previewData = ref(null)
 
-const sendInvoice = async (invoice) => {
+const viewInvoice = async (invoice) => {
+  console.log('点击invoice', invoice)
+
+  if (!invoice.form_data || typeof invoice.form_data !== 'object') {
+    ElMessage.error('Unable to preview: missing invoice form data')
+    return
+  }
+
   try {
-    await axios.post(`/invoice/send/${invoice.paypalInvoiceId}`)
-    ElMessage.success('Invoice sent')
-    await fetchInvoices()
+    const res = await axios.post('/invoice/preview', invoice.form_data)
+    previewData.value = res.data.preview
+    previewDialogVisible.value = true
   } catch (err) {
-    ElMessage.error('Send failed')
+    console.error(err)
+    ElMessage.error('Failed to load invoice preview')
   }
 }
+
+
+const sendInvoice = async (invoice) => {
+  console.log('准备发送发票:', invoice)
+
+  if (!invoice.paypal_invoice_id) {
+    ElMessage.error('Unable to send: missing invoice ID')
+    return
+  }
+
+  try {
+    await axios.post(`/invoice/send/${invoice.paypal_invoice_id}`, {
+      send_to_recipient: true,
+      send_to_invoicer: false,
+    })
+    ElMessage.success('Invoice sent successfully')
+    await fetchInvoices()
+  } catch (err) {
+    console.error(err)
+    ElMessage.error('Failed to send invoice')
+  }
+}
+
 
 const download = async (invoice, format) => {
   try {
