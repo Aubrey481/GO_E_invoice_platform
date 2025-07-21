@@ -72,7 +72,6 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import axios from 'axios'
 
 // 表单数据
 const form = reactive({
@@ -88,6 +87,14 @@ const passwordForm = reactive({
   newPassword: '',
   confirmPassword: ''
 })
+
+const getAuthHeaders = () => {
+  const token = localStorage.getItem('access_token')
+  return {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${token}`
+  }
+}
 
 const passwordRules = {
   currentPassword: [
@@ -152,7 +159,7 @@ const confirmPasswordChange = async () => {
     await passwordFormRef.value.validate()
 
     // 1. 验证当前密码是否正确（调 login 接口）
-    const res = await fetch('http://localhost:5020/login', {
+    const loginRes = await fetch('http://localhost:5020/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -162,16 +169,17 @@ const confirmPasswordChange = async () => {
       })
     })
 
-    const data = await res.json()
-    if (!res.ok || !data.user_id) {
+    const loginData = await loginRes.json()
+    if (!loginRes.ok || !loginData.user_id) {
       ElMessage.error('Current password is incorrect')
       return
     }
 
     // 2. 用 signup 模拟修改密码（注意 signup 本质用于注册）
-    await fetch('http://localhost:5020/signup', {
+    const signupRes = await fetch('http://localhost:5020/signup', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
       body: JSON.stringify({
         email: form.email,
         username: form.username,
@@ -180,11 +188,17 @@ const confirmPasswordChange = async () => {
       })
     })
 
-    ElMessage.success('Password updated (via signup)')
-    passwordDialogVisible.value = false
-    resetPasswordForm()
+    const signupData = await signupRes.json()
+    if (signupRes.ok) {
+      ElMessage.success('Password updated (via signup)')
+      passwordDialogVisible.value = false
+      resetPasswordForm()
+    } else {
+      throw new Error(signupData.error || 'Password update failed')
+    }
   } catch (error) {
-    ElMessage.error('Password update failed')
+    console.error('Password change error:', error)
+    ElMessage.error('Password update failed: ' + error.message)
   }
 }
 

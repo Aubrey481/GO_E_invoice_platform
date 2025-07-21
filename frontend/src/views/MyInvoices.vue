@@ -50,7 +50,6 @@
         </template>
       </el-table-column>
 
-
     </el-table>
   </div>
   <el-dialog
@@ -76,12 +75,19 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import axios from 'axios'
 import { ElMessage } from 'element-plus'
 
 const invoices = ref([])
 const loading = ref(false)
 const searchKeyword = ref('')
+
+const getAuthHeaders = () => {
+  const token = localStorage.getItem('access_token')
+  return {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${token}`
+  }
+}
 
 const fetchInvoices = async () => {
   loading.value = true
@@ -90,17 +96,27 @@ const fetchInvoices = async () => {
 
   try {
     const [pendingRes, historyRes] = await Promise.all([
-      axios.get('/invoice/pending'),
-      axios.get('/invoice/history'),
+      fetch('http://localhost:5020/invoice/pending', {
+        method: 'GET',
+        headers: getAuthHeaders(),
+        credentials: 'include'
+      }),
+      fetch('http://localhost:5020/invoice/history', {
+        method: 'GET',
+        headers: getAuthHeaders(),
+        credentials: 'include'
+      })
     ])
 
-    console.log('pendingRes.data:', pendingRes.data)
-    console.log('pendingRes.data.data:', pendingRes.data.data)
-    console.log('historyRes.data:', historyRes.data)
-    console.log('historyRes.data.data:', historyRes.data.data)
+    const pendingData = await pendingRes.json()
+    const historyData = await historyRes.json()
 
-    const allInvoices = [...pendingRes.data.data, ...historyRes.data.data]
+    console.log('pendingData:', pendingData)
+    console.log('pendingData.data:', pendingData.data)
+    console.log('historyData:', historyData)
+    console.log('historyData.data:', historyData.data)
 
+    const allInvoices = [...(pendingData.data || []), ...(historyData.data || [])]
     invoices.value = allInvoices
 
     // invoices.value = allInvoices.filter(inv => {
@@ -110,7 +126,7 @@ const fetchInvoices = async () => {
 
   } catch (err) {
     console.error(err)
-    ElMessage.error('Failed to load invoices')
+    ElMessage.error('Failed to load invoices: ' + err.message)
   } finally {
     loading.value = false
   }
@@ -118,17 +134,23 @@ const fetchInvoices = async () => {
 
 const refreshInvoices = async () => {
   try {
-    await axios.get('/invoice/refresh')
-    await fetchInvoices()
-    ElMessage.success('Refreshed successfully')
+    const res = await fetch('http://localhost:5020/invoice/refresh', {
+      method: 'GET',
+      headers: getAuthHeaders(),
+      credentials: 'include'
+    })
+
+    if (res.ok) {
+      await fetchInvoices()
+      ElMessage.success('Refreshed successfully')
+    } else {
+      throw new Error('Refresh request failed')
+    }
   } catch (err) {
-    ElMessage.error('Refresh failed')
+    ElMessage.error('Refresh failed: ' + err.message)
   }
 }
 
-// const viewInvoice = (invoice) => {
-//   window.location.href = `http://localhost:5020/invoice/preview?invoiceNumber=${invoice.invoiceNumber}`
-// }
 const previewDialogVisible = ref(false)
 const previewData = ref(null)
 
@@ -141,15 +163,25 @@ const viewInvoice = async (invoice) => {
   }
 
   try {
-    const res = await axios.post('/invoice/preview', invoice.form_data)
-    previewData.value = res.data.preview
-    previewDialogVisible.value = true
+    const res = await fetch('http://localhost:5020/invoice/preview', {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(invoice.form_data),
+      credentials: 'include'
+    })
+
+    const result = await res.json()
+    if (res.ok) {
+      previewData.value = result.preview
+      previewDialogVisible.value = true
+    } else {
+      throw new Error(result.error || 'Preview failed')
+    }
   } catch (err) {
     console.error(err)
-    ElMessage.error('Failed to load invoice preview')
+    ElMessage.error('Failed to load invoice preview: ' + err.message)
   }
 }
-
 
 const sendInvoice = async (invoice) => {
   console.log('准备发送发票:', invoice)
@@ -160,42 +192,58 @@ const sendInvoice = async (invoice) => {
   }
 
   try {
-    await axios.post(`/invoice/send/${invoice.paypal_invoice_id}`, {
-      send_to_recipient: true,
-      send_to_invoicer: false,
+    const res = await fetch(`http://localhost:5020/invoice/send/${invoice.paypal_invoice_id}`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({
+        send_to_recipient: true,
+        send_to_invoicer: false,
+      }),
+      credentials: 'include'
     })
-    ElMessage.success('Invoice sent successfully')
-    await fetchInvoices()
+
+    const result = await res.json()
+    if (res.ok) {
+      ElMessage.success('Invoice sent successfully')
+      await fetchInvoices()
+    } else {
+      throw new Error(result.error || 'Send failed')
+    }
   } catch (err) {
     console.error(err)
-    ElMessage.error('Failed to send invoice')
+    ElMessage.error('Failed to send invoice: ' + err.message)
   }
 }
 
-
 const download = async (invoice, format) => {
   try {
-    const response = await axios.post(
-      '/invoice/export',
-      {
+    const response = await fetch('http://localhost:5020/invoice/export', {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({
         invoiceNumber: invoice.invoiceNumber,
         format
-      },
-      { responseType: 'blob' }
-    )
+      }),
+      credentials: 'include'
+    })
 
-    const blob = new Blob([response.data])
-    const url = window.URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    const filename = `invoice_${invoice.invoiceNumber}.${format}`
-    a.href = url
-    a.download = filename
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    window.URL.revokeObjectURL(url)
+    if (response.ok) {
+      const blob = await response.blob()
+      const url = window.URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      const filename = `invoice_${invoice.invoiceNumber}.${format}`
+      a.href = url
+      a.download = filename
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      window.URL.revokeObjectURL(url)
+    } else {
+      const error = await response.json()
+      throw new Error(error.message || `Download failed`)
+    }
   } catch (err) {
-    ElMessage.error(`Download ${format.toUpperCase()} failed`)
+    ElMessage.error(`Download ${format.toUpperCase()} failed: ` + err.message)
   }
 }
 
