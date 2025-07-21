@@ -62,7 +62,7 @@
       <template #footer>
         <span class="dialog-footer">
           <el-button @click="cancelPasswordChange">Cancel</el-button>
-          <el-button type="primary" @click="confirmPasswordChange">Confirm</el-button>
+          <el-button type="primary" @click="confirmPasswordChange" :loading="isChangingPassword">Confirm</el-button>
         </span>
       </template>
     </el-dialog>
@@ -82,19 +82,12 @@ const form = reactive({
 // 密码修改相关
 const passwordDialogVisible = ref(false)
 const passwordFormRef = ref(null)
+const isChangingPassword = ref(false)
 const passwordForm = reactive({
   currentPassword: '',
   newPassword: '',
   confirmPassword: ''
 })
-
-const getAuthHeaders = () => {
-  const token = localStorage.getItem('access_token')
-  return {
-    'Content-Type': 'application/json',
-    'Authorization': `Bearer ${token}`
-  }
-}
 
 const passwordRules = {
   currentPassword: [
@@ -152,13 +145,15 @@ const resetPasswordForm = () => {
   if (passwordFormRef.value) passwordFormRef.value.clearValidate()
 }
 
-// 修改密码逻辑：使用 `/login` 验证当前密码正确性（不安全但满足前端展示用途）
+// 使用 signup 接口修改密码
 const confirmPasswordChange = async () => {
   if (!passwordFormRef.value) return
+  
   try {
     await passwordFormRef.value.validate()
+    isChangingPassword.value = true
 
-    // 1. 验证当前密码是否正确（调 login 接口）
+    // 1. 先验证当前密码
     const loginRes = await fetch('http://localhost:5020/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -175,7 +170,7 @@ const confirmPasswordChange = async () => {
       return
     }
 
-    // 2. 用 signup 模拟修改密码（注意 signup 本质用于注册）
+    // 2. 使用 signup 接口更新密码
     const signupRes = await fetch('http://localhost:5020/signup', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -184,32 +179,40 @@ const confirmPasswordChange = async () => {
         email: form.email,
         username: form.username,
         password: passwordForm.newPassword,
-        confirm_password: passwordForm.confirmPassword
+        confirm_password: passwordForm.confirmPassword,
+        update_existing: true  // 添加标识表明这是更新操作
       })
     })
 
-    const signupData = await signupRes.json()
     if (signupRes.ok) {
-      ElMessage.success('Password updated (via signup)')
+      ElMessage.success('Password updated successfully!')
       passwordDialogVisible.value = false
       resetPasswordForm()
     } else {
-      throw new Error(signupData.error || 'Password update failed')
+      const signupData = await signupRes.json()
+      throw new Error(signupData.error || signupData.message || 'Password update failed')
     }
+
   } catch (error) {
     console.error('Password change error:', error)
     ElMessage.error('Password update failed: ' + error.message)
+  } finally {
+    isChangingPassword.value = false
   }
 }
 
 // 页面加载时从 localStorage 加载用户信息
 onMounted(() => {
   const userStr = localStorage.getItem('userInfo')
-  console.log('Read userInfo from localStorage:', userStr)
   if (userStr) {
-    const user = JSON.parse(userStr)
-    form.email = user.email
-    form.username = user.username
+    try {
+      const user = JSON.parse(userStr)
+      form.email = user.email || ''
+      form.username = user.username || ''
+    } catch (parseError) {
+      console.error('Failed to parse user info:', parseError)
+      ElMessage.error('Failed to load user information')
+    }
   } else {
     ElMessage.error('Not logged in')
   }
@@ -230,5 +233,11 @@ onMounted(() => {
   padding: 20px;
   border-radius: 8px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
+}
+
+.title {
+  color: #333;
+  margin-bottom: 20px;
+  text-align: center;
 }
 </style>

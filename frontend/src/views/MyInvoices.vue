@@ -157,26 +157,40 @@ const previewData = ref(null)
 const viewInvoice = async (invoice) => {
   console.log('点击invoice', invoice)
 
-  if (!invoice.form_data || typeof invoice.form_data !== 'object') {
-    ElMessage.error('Unable to preview: missing invoice form data')
-    return
-  }
-
   try {
-    const res = await fetch('http://localhost:5020/invoice/preview', {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify(invoice.form_data),
-      credentials: 'include'
-    })
+    // 如果有 form_data，使用预览接口
+    if (invoice.form_data && typeof invoice.form_data === 'object') {
+      const res = await fetch('http://localhost:5020/invoice/preview', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(invoice.form_data),
+        credentials: 'include'
+      })
 
-    const result = await res.json()
-    if (res.ok) {
-      previewData.value = result.preview
-      previewDialogVisible.value = true
-    } else {
-      throw new Error(result.error || 'Preview failed')
+      const result = await res.json()
+      if (res.ok) {
+        previewData.value = result.preview
+        previewDialogVisible.value = true
+        return
+      } else {
+        throw new Error(result.error || 'Preview failed')
+      }
     }
+
+    // 如果没有 form_data，使用现有的 preview_data 显示
+    if (invoice.preview_data) {
+      previewData.value = {
+        customer: invoice.preview_data.customer || 'N/A',
+        total: invoice.preview_data.total || 0,
+        items: invoice.preview_data.items || []
+      }
+      previewDialogVisible.value = true
+      return
+    }
+
+    // 如果都没有，提示用户
+    ElMessage.error('No preview data available for this invoice')
+
   } catch (err) {
     console.error(err)
     ElMessage.error('Failed to load invoice preview: ' + err.message)
@@ -250,9 +264,11 @@ const download = async (invoice, format) => {
 const filteredInvoices = computed(() => {
   const keyword = searchKeyword.value.trim().toLowerCase()
   if (!keyword) return invoices.value
-  return invoices.value.filter(invoice =>
-    invoice.invoiceNumber?.toLowerCase().includes(keyword)
-  )
+  return invoices.value.filter(invoice => {
+    // 兼容不同的发票号字段名
+    const invoiceNumber = (invoice.invoice_number || invoice.invoiceNumber || '').toLowerCase()
+    return invoiceNumber.includes(keyword)
+  })
 })
 
 onMounted(fetchInvoices)

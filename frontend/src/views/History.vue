@@ -62,6 +62,27 @@
         </template>
       </el-table-column>
     </el-table>
+
+    <!-- 预览弹窗 -->
+    <el-dialog
+      v-model="previewDialogVisible"
+      title="Invoice Preview"
+      width="600px"
+    >
+      <div v-if="previewData">
+        <p><strong>Customer:</strong> {{ previewData.customer }}</p>
+        <p><strong>Total:</strong> ${{ previewData.total }}</p>
+        <p><strong>Items:</strong></p>
+        <ul>
+          <li v-for="(item, index) in previewData.items" :key="index">
+            {{ item.name }} - {{ item.quantity }} x ${{ item.unit_price }}
+          </li>
+        </ul>
+      </div>
+      <template #footer>
+        <el-button @click="previewDialogVisible = false">Close</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -72,6 +93,8 @@ import { ElMessage } from 'element-plus'
 const invoices = ref([])
 const loading = ref(false)
 const searchKeyword = ref('')
+const previewDialogVisible = ref(false)
+const previewData = ref(null)
 
 const getAuthHeaders = () => {
   const token = localStorage.getItem('access_token')
@@ -149,9 +172,9 @@ const getStatusTagType = (status) => {
 const viewInvoice = async (invoice) => {
   console.log('查看发票:', invoice)
 
-  // 如果有 form_data，使用预览接口
-  if (invoice.form_data && typeof invoice.form_data === 'object') {
-    try {
+  try {
+    // 如果有 form_data，使用预览接口
+    if (invoice.form_data && typeof invoice.form_data === 'object') {
       const res = await fetch('http://localhost:5020/invoice/preview', {
         method: 'POST',
         headers: getAuthHeaders(),
@@ -161,43 +184,71 @@ const viewInvoice = async (invoice) => {
 
       const result = await res.json()
       if (res.ok) {
-        // 这里可以显示预览弹窗，或者跳转到预览页面
-        const invoiceNumber = invoice.invoice_number || invoice.invoiceNumber
-        window.location.href = `/preview?invoiceNumber=${invoiceNumber}`
+        previewData.value = result.preview
+        previewDialogVisible.value = true
+        return
       } else {
         throw new Error(result.error || 'Preview failed')
       }
-    } catch (err) {
-      console.error(err)
-      ElMessage.error('Failed to load invoice preview: ' + err.message)
     }
-  } else {
-    // 直接跳转到预览页面
-    const invoiceNumber = invoice.invoice_number || invoice.invoiceNumber
-    window.location.href = `/preview?invoiceNumber=${invoiceNumber}`
+
+    // 如果没有 form_data，使用现有的 preview_data 显示
+    if (invoice.preview_data) {
+      previewData.value = {
+        customer: invoice.preview_data.customer || 'N/A',
+        total: invoice.preview_data.total || 0,
+        items: invoice.preview_data.items || []
+      }
+      previewDialogVisible.value = true
+      return
+    }
+
+    // 如果都没有，提示用户
+    ElMessage.error('No preview data available for this invoice')
+
+  } catch (err) {
+    console.error(err)
+    ElMessage.error('Failed to load invoice preview: ' + err.message)
   }
 }
 
 const download = async (invoice, format) => {
   try {
+    console.log('下载发票:', invoice, 'format:', format)
+    
     const invoiceNumber = invoice.invoice_number || invoice.invoiceNumber
     if (!invoiceNumber) {
       ElMessage.error('Invoice number not found')
       return
     }
 
+    // 尝试不同的参数格式
+    const exportParams = {
+      invoiceNumber: invoiceNumber,
+      invoice_number: invoiceNumber,  // 添加下划线格式
+      format: format
+    }
+
+    console.log('Export params:', exportParams)
+
     const response = await fetch('http://localhost:5020/invoice/export', {
       method: 'POST',
       headers: getAuthHeaders(),
-      body: JSON.stringify({
-        invoiceNumber: invoiceNumber,
-        format
-      }),
-      credentials: 'include'
+      credentials: 'include',
+      body: JSON.stringify(exportParams)
     })
+
+    console.log('Export response status:', response.status)
 
     if (response.ok) {
       const blob = await response.blob()
+      console.log('Blob size:', blob.size)
+      
+      if (blob.size === 0) {
+        ElMessage.error('Downloaded file is empty')
+        return
+      }
+
       const url = window.URL.createObjectURL(blob)
       const a = document.createElement('a')
       const filename = `invoice_${invoiceNumber}.${format}`
@@ -207,11 +258,23 @@ const download = async (invoice, format) => {
       a.click()
       document.body.removeChild(a)
       window.URL.revokeObjectURL(url)
+      
+      ElMessage.success(`${format.toUpperCase()} downloaded successfully`)
     } else {
-      const error = await response.json()
-      throw new Error(error.message || `Download failed`)
+      const errorText = await response.text()
+      console.error('Export error response:', errorText)
+      
+      let errorMessage
+      try {
+        const errorData = JSON.parse(errorText)
+        errorMessage = errorData.error || errorData.message || 'Download failed'
+      } catch (e) {
+        errorMessage = errorText || 'Download failed'
+      }
+      throw new Error(errorMessage)
     }
   } catch (err) {
+    console.error('Download error:', err)
     ElMessage.error(`Download ${format.toUpperCase()} failed: ` + err.message)
   }
 }
