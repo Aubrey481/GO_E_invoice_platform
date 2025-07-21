@@ -76,11 +76,13 @@ const handleLogin = () => {
         const res = await fetch('http://localhost:5020/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(form.value),
-          credentials: 'include'
-
+          body: JSON.stringify(form.value)
         })
         const data = await res.json()
+
+        if (res.ok && data.access_token) {
+          localStorage.setItem('access_token', data.access_token)
+        }
 
         console.log('Login response data:', data)
 

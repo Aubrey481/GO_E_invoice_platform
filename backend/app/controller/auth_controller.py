@@ -1,6 +1,7 @@
-from flask import Blueprint, request, jsonify, session
+from flask import Blueprint, request, jsonify
 from app.service.auth_service import AuthService
 from app.exceptions import ValidationError 
+from app.security.jwt_utils import create_access_token
 
 auth_bp = Blueprint('auth', __name__)
 auth_service = AuthService()
@@ -26,7 +27,13 @@ def login():
 
     result = auth_service.login(email, password)
     if result.get('user_id'):
-        session['user_id'] = result['user_id']
-    return jsonify(result), 200
+        access_token = create_access_token({"user_id": result['user_id']})
+        return jsonify({
+            "access_token": access_token,
+            "user_id": result['user_id'],
+            "email": result['email'],
+            "username": result['username']
+        }), 200
+    return jsonify(result), 401
 
 

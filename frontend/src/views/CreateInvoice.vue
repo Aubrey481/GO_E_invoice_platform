@@ -169,11 +169,14 @@ const handleSubmit = async () => {
       return
     }
 
+    const token = localStorage.getItem('access_token')
     const gen = await fetch('http://localhost:5020/invoice/generate', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(form.value),
-      credentials: 'include'
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify(form.value)
     })
 
     const result = await gen.json()
