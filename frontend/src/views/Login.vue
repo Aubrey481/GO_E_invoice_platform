@@ -77,6 +77,8 @@ const handleLogin = () => {
         })
         const data = await res.json()
 
+        console.log('Login response data:', data)
+
         if (!res.ok) {
           const msg = data.error?.message || ''
           if (msg.toLowerCase().includes('email')) {
@@ -87,6 +89,12 @@ const handleLogin = () => {
             ElMessage.error('Login failed.')
           }
         } else {
+          // 保存用户信息
+          localStorage.setItem('userInfo', JSON.stringify({
+            email: data.email,
+            username: data.username
+          }))
+
           localStorage.setItem('userId', data.user_id)
           ElMessage.success('Login success!')
           setTimeout(() => router.push('/manager/home'), 1000)

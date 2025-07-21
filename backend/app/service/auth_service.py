@@ -37,5 +37,10 @@ class AuthService:
             raise IncorrectPasswordOrEmailError("Incorrect email or password")
 
         
-
-        return {"message": "Login successful", "user_id": user.id}
+        # return {"message": "Login successful", "user_id": user.id}
+        return {
+        "message": "Login successful",
+        "user_id": user.id,
+        "email": user.email,
+        "username": user.username
+    }

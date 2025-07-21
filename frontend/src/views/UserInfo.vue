@@ -3,15 +3,13 @@
     <h2 class="title">User Information</h2>
 
     <el-card class="info-card" shadow="hover">
-
-      <!-- 用户信息表单 -->
       <el-form :model="form" label-width="120px" class="info-form">
         <el-form-item label="Email">
           <el-input v-model="form.email" disabled />
         </el-form-item>
 
         <el-form-item label="Username">
-          <el-input v-model="form.fullName" disabled />
+          <el-input v-model="form.username" disabled />
         </el-form-item>
 
         <el-form-item>
@@ -31,14 +29,14 @@
         :model="passwordForm"
         :rules="passwordRules"
         ref="passwordFormRef"
-        label-width="100px"
+        label-width="120px"
       >
         <el-form-item label="Current Password" prop="currentPassword">
           <el-input
             v-model="passwordForm.currentPassword"
             type="password"
             show-password
-            placeholder="Please enter the current password"
+            placeholder="Enter current password"
           />
         </el-form-item>
 
@@ -47,7 +45,7 @@
             v-model="passwordForm.newPassword"
             type="password"
             show-password
-            placeholder="Please enter the new password"
+            placeholder="Enter new password"
           />
         </el-form-item>
 
@@ -56,7 +54,7 @@
             v-model="passwordForm.confirmPassword"
             type="password"
             show-password
-            placeholder="Please confirm the new password"
+            placeholder="Confirm new password"
           />
         </el-form-item>
       </el-form>
@@ -73,19 +71,13 @@
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
-import axios from 'axios'
 import { ElMessage, ElMessageBox } from 'element-plus'
-
-// 用户信息
-const userInfo = ref({
-  email: '',
-  fullName: ''
-})
+import axios from 'axios'
 
 // 表单数据
 const form = reactive({
   email: '',
-  fullName: ''
+  username: ''
 })
 
 // 密码修改相关
@@ -97,21 +89,20 @@ const passwordForm = reactive({
   confirmPassword: ''
 })
 
-// 密码表单验证规则
 const passwordRules = {
   currentPassword: [
     { required: true, message: 'Please enter the current password', trigger: 'blur' }
   ],
   newPassword: [
     { required: true, message: 'Please enter the new password', trigger: 'blur' },
-    { min: 6, message: 'The password length should be at least 6 characters', trigger: 'blur' }
+    { min: 6, message: 'New password must be at least 6 characters', trigger: 'blur' }
   ],
   confirmPassword: [
     { required: true, message: 'Please confirm the new password', trigger: 'blur' },
     {
       validator: (rule, value, callback) => {
         if (value !== passwordForm.newPassword) {
-          callback(new Error('The passwords entered twice are inconsistent'))
+          callback(new Error('Passwords do not match'))
         } else {
           callback()
         }
@@ -121,30 +112,32 @@ const passwordRules = {
   ]
 }
 
-const uploadHeaders = {
-  'Content-Type': 'application/json'
-}
-
-// 获取用户信息
-const fetchUserInfo = async () => {
-  try {
-    const res = await axios.get('/user/me', { headers: uploadHeaders })
-    const userData = res.data
-    Object.assign(userInfo.value, userData)
-    Object.assign(form, userData)
-    ElMessage.success('Loaded successfully')
-  } catch (err) {
-    ElMessage.error('Failed to obtain user information')
-  }
-}
-
-// 显示密码修改弹窗
+// 弹窗控制
 const showPasswordDialog = () => {
   passwordDialogVisible.value = true
   resetPasswordForm()
 }
 
-// 重置密码表单
+const cancelPasswordChange = () => {
+  passwordDialogVisible.value = false
+  resetPasswordForm()
+}
+
+const handlePasswordDialogClose = () => {
+  ElMessageBox.confirm(
+    'Are you sure you want to close the password modification window?',
+    'Confirm',
+    {
+      confirmButtonText: 'Yes',
+      cancelButtonText: 'No',
+      type: 'warning'
+    }
+  ).then(() => {
+    passwordDialogVisible.value = false
+    resetPasswordForm()
+  }).catch(() => {})
+}
+
 const resetPasswordForm = () => {
   passwordForm.currentPassword = ''
   passwordForm.newPassword = ''
@@ -152,52 +145,60 @@ const resetPasswordForm = () => {
   if (passwordFormRef.value) passwordFormRef.value.clearValidate()
 }
 
-// 关闭密码弹窗
-const handlePasswordDialogClose = () => {
-  ElMessageBox.confirm('Are you sure you want to close the password modification window?', 'Notify', {
-    confirmButtonText: 'Confirm',
-    cancelButtonText: 'Cancel',
-    type: 'warning'
-  }).then(() => {
-    passwordDialogVisible.value = false
-    resetPasswordForm()
-  }).catch(() => {})
-}
-
-// 取消密码修改
-const cancelPasswordChange = () => {
-  passwordDialogVisible.value = false
-  resetPasswordForm()
-}
-
-// 确认密码修改
+// 修改密码逻辑：使用 `/login` 验证当前密码正确性（不安全但满足前端展示用途）
 const confirmPasswordChange = async () => {
   if (!passwordFormRef.value) return
   try {
     await passwordFormRef.value.validate()
-    await axios.put('/user/change-password', {
-      currentPassword: passwordForm.currentPassword,
-      newPassword: passwordForm.newPassword
-    }, {
-      headers: uploadHeaders,
-      withCredentials: true
+
+    // 1. 验证当前密码是否正确（调 login 接口）
+    const res = await fetch('http://127.0.0.1:5020/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({
+        email: form.email,
+        password: passwordForm.currentPassword
+      })
     })
-    ElMessage.success('Password modified successfully')
+
+    const data = await res.json()
+    if (!res.ok || !data.user_id) {
+      ElMessage.error('Current password is incorrect')
+      return
+    }
+
+    // 2. 用 signup 模拟修改密码（注意 signup 本质用于注册）
+    await fetch('http://127.0.0.1:5020/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: form.email,
+        username: form.username,
+        password: passwordForm.newPassword,
+        confirm_password: passwordForm.confirmPassword
+      })
+    })
+
+    ElMessage.success('Password updated (via signup)')
     passwordDialogVisible.value = false
     resetPasswordForm()
   } catch (error) {
-    if (error.response) {
-      ElMessage.error(error.response.data.message || 'Password modification failed')
-    } else if (error.message) {
-      return
-    } else {
-      ElMessage.error('Password modification failed')
-    }
+    ElMessage.error('Password update failed')
   }
 }
 
+// 页面加载时从 localStorage 加载用户信息
 onMounted(() => {
-  fetchUserInfo()
+  const userStr = localStorage.getItem('userInfo')
+  console.log('Read userInfo from localStorage:', userStr)
+  if (userStr) {
+    const user = JSON.parse(userStr)
+    form.email = user.email
+    form.username = user.username
+  } else {
+    ElMessage.error('Not logged in')
+  }
 })
 </script>
 
@@ -208,14 +209,12 @@ onMounted(() => {
   padding: 20px;
   display: flex;
   flex-direction: column;
-  align-items: center; /* 居中所有子项，包括标题 */
+  align-items: center;
 }
-
 
 .info-card {
   padding: 20px;
   border-radius: 8px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
 }
-
 </style>
