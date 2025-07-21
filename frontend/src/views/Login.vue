@@ -1,6 +1,8 @@
 <template>
   <!-- 外层大背景容器 -->
   <div class="login-wrapper">
+    <!-- LOGO 图片区域 -->
+    <img :src="logo" alt="Logo" style="width: 100px; height: 100px; object-fit: contain; margin-bottom: 50px;" />
     <!-- 页面顶部大标题 -->
     <h1 class="page-title">Welcome to GO E-INVOICE</h1>
 
@@ -45,6 +47,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import logo from '@/assets/imgs/logo.png'
 
 const router = useRouter()
 

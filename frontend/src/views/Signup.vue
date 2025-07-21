@@ -1,7 +1,9 @@
 <template>
   <div class="signup-wrapper">
-    <h1 class="page-title">Welcome to GO E-INVOICE</h1>
-    <h2 class="page-title">Let's get you started!</h2>
+    <!-- LOGO 图片区域 -->
+    <img :src="logo" alt="Logo" style="width: 100px; height: 100px; object-fit: contain; margin-bottom: 50px;" />
+    <!-- <h1 class="page-title">Welcome to GO E-INVOICE</h1> -->
+    <h2 class="page-title">Let's get started!</h2>
 
     <div class="signup-container">
       <h2>Register</h2>
@@ -56,6 +58,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus' // ✅ 引入 Element Plus 的消息弹窗
+import logo from '@/assets/imgs/logo.png'
 
 const router = useRouter()
 
