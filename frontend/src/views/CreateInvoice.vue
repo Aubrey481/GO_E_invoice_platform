@@ -159,7 +159,8 @@ const handleSubmit = async () => {
     const res = await fetch('http://localhost:5020/invoice/validate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(form.value)
+      body: JSON.stringify(form.value),
+      credentials: 'include'
     })
 
     const validation = await res.json()
@@ -171,7 +172,8 @@ const handleSubmit = async () => {
     const gen = await fetch('http://localhost:5020/invoice/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(form.value)
+      body: JSON.stringify(form.value),
+      credentials: 'include'
     })
 
     const result = await gen.json()

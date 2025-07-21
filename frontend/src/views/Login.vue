@@ -76,7 +76,9 @@ const handleLogin = () => {
         const res = await fetch('http://127.0.0.1:5020/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(form.value)
+          body: JSON.stringify(form.value),
+          credentials: 'include'
+
         })
         const data = await res.json()
 

@@ -152,7 +152,7 @@ const confirmPasswordChange = async () => {
     await passwordFormRef.value.validate()
 
     // 1. 验证当前密码是否正确（调 login 接口）
-    const res = await fetch('http://127.0.0.1:5020/login', {
+    const res = await fetch('http://localhost:5020/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -169,7 +169,7 @@ const confirmPasswordChange = async () => {
     }
 
     // 2. 用 signup 模拟修改密码（注意 signup 本质用于注册）
-    await fetch('http://127.0.0.1:5020/signup', {
+    await fetch('http://localhost:5020/signup', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
