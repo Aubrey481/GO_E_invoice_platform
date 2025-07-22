@@ -58,14 +58,23 @@
     width="600px"
   >
     <div v-if="previewData">
-      <p><strong>Customer:</strong> {{ previewData.customer }}</p>
-      <p><strong>Total:</strong> ${{ previewData.total }}</p>
+      <p><strong>Invoice Number:</strong> {{ previewData.invoice_number }}</p>
+      <p><strong>Issue Date:</strong> {{ previewData.issue_date }}</p>
+      <p><strong>Supplier:</strong> {{ previewData.supplier }} ({{ previewData.supplier_email }})</p>
+      <p><strong>Customer:</strong> {{ previewData.customer }} ({{ previewData.customer_email }})</p>
       <p><strong>Items:</strong></p>
       <ul>
         <li v-for="(item, index) in previewData.items" :key="index">
-          {{ item.name }} - {{ item.quantity }} x ${{ item.unit_price }}
+          {{ item.description }} - {{ item.quantity }} x ${{ item.unit_price }}
         </li>
       </ul>
+      <p><strong>Subtotal:</strong> ${{ previewData.subtotal }}</p>
+      <p><strong>GST:</strong> ${{ previewData.gst }}</p>
+      <p><strong>Total:</strong> ${{ previewData.total }}</p>
+      <p><strong>Notes:</strong> {{ previewData.notes }}</p>
+      <p><strong>Terms:</strong> {{ previewData.terms }}</p>
+      <p v-if="previewData.payment_term"><strong>Payment Term:</strong> {{ previewData.payment_term.term_type }} (Due: {{ previewData.payment_term.due_date }})</p>
+      
     </div>
     <template #footer>
       <el-button @click="previewDialogVisible = false">Close</el-button>
@@ -155,42 +164,28 @@ const previewDialogVisible = ref(false)
 const previewData = ref(null)
 
 const viewInvoice = async (invoice) => {
-  console.log('点击invoice', invoice)
-
   try {
-    // 如果有 form_data，使用预览接口
-    if (invoice.form_data && typeof invoice.form_data === 'object') {
-      const res = await fetch('http://localhost:5020/invoice/preview', {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify(invoice.form_data),
-        credentials: 'include'
-      })
-
-      const result = await res.json()
-      if (res.ok) {
-        previewData.value = result.preview
-        previewDialogVisible.value = true
-        return
-      } else {
-        throw new Error(result.error || 'Preview failed')
-      }
-    }
-
-    // 如果没有 form_data，使用现有的 preview_data 显示
-    if (invoice.preview_data) {
-      previewData.value = {
-        customer: invoice.preview_data.customer || 'N/A',
-        total: invoice.preview_data.total || 0,
-        items: invoice.preview_data.items || []
-      }
-      previewDialogVisible.value = true
+    // Always use invoice number for preview
+    const invoiceNumber = invoice.invoice_number || invoice.invoiceNumber
+    if (!invoiceNumber) {
+      ElMessage.error('Invoice number is missing. Cannot preview.')
       return
     }
+    const res = await fetch('http://localhost:5020/invoice/preview', {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ invoiceNumber }),
+      credentials: 'include'
+    })
 
-    // 如果都没有，提示用户
-    ElMessage.error('No preview data available for this invoice')
-
+    const result = await res.json()
+    if (res.ok) {
+      previewData.value = result.preview
+      previewDialogVisible.value = true
+      return
+    } else {
+      throw new Error(result.error || 'Preview failed')
+    }
   } catch (err) {
     console.error(err)
     ElMessage.error('Failed to load invoice preview: ' + err.message)
@@ -231,13 +226,22 @@ const sendInvoice = async (invoice) => {
 
 const download = async (invoice, format) => {
   try {
+    // Always include a valid invoice number for export
+    const exportData = {
+      ...(invoice.invoice_data || {}),
+      invoiceNumber: (invoice.invoice_data?.invoiceNumber || invoice.invoice_number || invoice.invoiceNumber || invoice.preview_data?.invoice_number || ''),
+      issueDate: (invoice.invoice_data?.issueDate || invoice.issue_date || invoice.preview_data?.issue_date || ''),
+      paypal_invoice_id: invoice.paypal_invoice_id || '',
+      format
+    }
+    if (!exportData.invoiceNumber) {
+      ElMessage.error('Invoice number is missing. Cannot export.')
+      return
+    }
     const response = await fetch('http://localhost:5020/invoice/export', {
       method: 'POST',
       headers: getAuthHeaders(),
-      body: JSON.stringify({
-        invoiceNumber: invoice.invoiceNumber,
-        format
-      }),
+      body: JSON.stringify(exportData),
       credentials: 'include'
     })
 
@@ -263,9 +267,11 @@ const download = async (invoice, format) => {
 
 const filteredInvoices = computed(() => {
   const keyword = searchKeyword.value.trim().toLowerCase()
-  if (!keyword) return invoices.value
-  return invoices.value.filter(invoice => {
-    // 兼容不同的发票号字段名
+  // Only show DRAFT, SCHEDULED, DUE, SENT in MyInvoices
+  const allowedStatuses = ['DRAFT', 'SCHEDULED', 'DUE', 'SENT']
+  let filtered = invoices.value.filter(invoice => allowedStatuses.includes(invoice.status))
+  if (!keyword) return filtered
+  return filtered.filter(invoice => {
     const invoiceNumber = (invoice.invoice_number || invoice.invoiceNumber || '').toLowerCase()
     return invoiceNumber.includes(keyword)
   })

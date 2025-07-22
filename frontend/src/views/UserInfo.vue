@@ -57,14 +57,11 @@
             placeholder="Confirm new password"
           />
         </el-form-item>
-      </el-form>
-
-      <template #footer>
-        <span class="dialog-footer">
+        <el-form-item>
           <el-button @click="cancelPasswordChange">Cancel</el-button>
-          <el-button type="primary" @click="confirmPasswordChange" :loading="isChangingPassword">Confirm</el-button>
-        </span>
-      </template>
+          <el-button type="primary" @click="changePassword" :loading="isChangingPassword">Confirm</el-button>
+        </el-form-item>
+      </el-form>
     </el-dialog>
   </div>
 </template>
@@ -145,56 +142,32 @@ const resetPasswordForm = () => {
   if (passwordFormRef.value) passwordFormRef.value.clearValidate()
 }
 
-// 使用 signup 接口修改密码
-const confirmPasswordChange = async () => {
+const changePassword = async () => {
   if (!passwordFormRef.value) return
-  
   try {
     await passwordFormRef.value.validate()
     isChangingPassword.value = true
-
-    // 1. 先验证当前密码
-    const loginRes = await fetch('http://localhost:5020/login', {
+    const res = await fetch('http://localhost:5020/change-password', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${localStorage.getItem('access_token')}`
+      },
       body: JSON.stringify({
-        email: form.email,
-        password: passwordForm.currentPassword
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword,
+        confirmPassword: passwordForm.confirmPassword
       })
     })
-
-    const loginData = await loginRes.json()
-    if (!loginRes.ok || !loginData.user_id) {
-      ElMessage.error('Current password is incorrect')
-      return
-    }
-
-    // 2. 使用 signup 接口更新密码
-    const signupRes = await fetch('http://localhost:5020/signup', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({
-        email: form.email,
-        username: form.username,
-        password: passwordForm.newPassword,
-        confirm_password: passwordForm.confirmPassword,
-        update_existing: true  // 添加标识表明这是更新操作
-      })
-    })
-
-    if (signupRes.ok) {
-      ElMessage.success('Password updated successfully!')
+    const data = await res.json()
+    if (res.ok) {
+      ElMessage.success(data.message || 'Password updated successfully!')
       passwordDialogVisible.value = false
       resetPasswordForm()
     } else {
-      const signupData = await signupRes.json()
-      throw new Error(signupData.error || signupData.message || 'Password update failed')
+      ElMessage.error(data.error || data.message || 'Password update failed')
     }
-
   } catch (error) {
-    console.error('Password change error:', error)
     ElMessage.error('Password update failed: ' + error.message)
   } finally {
     isChangingPassword.value = false

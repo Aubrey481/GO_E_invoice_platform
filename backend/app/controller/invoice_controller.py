@@ -38,61 +38,86 @@ def create_draft_invoice():
 
 
 @invoice_bp.route('/export', methods=['POST'])
+@token_required
 def export_invoice():
-    """Export invoice in PDF or XML format"""
+    """Export invoice in PDF or XML format by invoice number"""
+    db = SessionLocal()
     try:
+        user_id = g.user_id
         data = request.get_json()
+        invoice_number = data.get('invoiceNumber')
         format_type = data.get('format', 'pdf')  # Default to PDF
-        
+
+        if not invoice_number:
+            return jsonify({'error': 'Missing invoice number'}), 400
         if format_type not in ['pdf', 'xml']:
             return jsonify({'error': 'Invalid format. Use "pdf" or "xml"'}), 400
-        
-        # Export invoice using the convenience method
-        invoice_content = InvoiceService.export_from_form_data(data, format_type)
-        
+
+        # Fetch invoice data from DB
+        invoice_message_service = InvoiceMessageService(db)
+        invoice_message = invoice_message_service.get_invoice_message_by_invoice_number(user_id, invoice_number)
+        invoice_data = invoice_message['invoice_data']
+        invoice_data['paypal_invoice_id'] = invoice_message.get('paypal_invoice_id', '')
+        invoice_data['invoiceNumber'] = invoice_message.get('invoice_number', '')
+        invoice_data['issueDate'] = invoice_data.get('issueDate') or invoice_message.get('created_at', '')
+        invoice_content = InvoiceService.export_from_form_data(invoice_data, format_type)
+
         # Prepare file response
         file_buffer = BytesIO(invoice_content)
         file_buffer.seek(0)
-        
+
         # Set appropriate filename and content type
         if format_type == 'pdf':
-            filename = f"invoice_{data.get('invoiceNumber', 'draft')}.pdf"
+            filename = f"invoice_{invoice_number}.pdf"
             mimetype = 'application/pdf'
         else:
-            filename = f"invoice_{data.get('invoiceNumber', 'draft')}.xml"
+            filename = f"invoice_{invoice_number}.xml"
             mimetype = 'application/xml'
-        
+
         return send_file(
             file_buffer,
             as_attachment=True,
             download_name=filename,
             mimetype=mimetype
         )
-        
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
     except Exception as e:
         return jsonify({'error': str(e)}), 500
+    finally:
+        db.close()
 
 
 @invoice_bp.route('/preview', methods=['POST'])
+@token_required
 def preview_invoice():
-    """Preview invoice data before generation"""
+    """Preview invoice data by invoice number (fetch from DB)"""
+    db = SessionLocal()
     try:
+        user_id = g.user_id
         data = request.get_json()
-        
+        invoice_number = data.get('invoiceNumber')
+        if not invoice_number:
+            return jsonify({'error': 'Missing invoice number'}), 400
+
+        invoice_message_service = InvoiceMessageService(db)
+        invoice_message = invoice_message_service.get_invoice_message_by_invoice_number(user_id, invoice_number)
+        invoice_data = invoice_message['invoice_data']
+
         # Create invoice model (Pydantic will handle validation)
-        invoice = create_invoice_from_form_data(data)
-        
+        invoice = create_invoice_from_form_data(invoice_data)
+
         # Prepare preview data using utility function
         preview_data = create_preview_data(invoice)
-        
+
         return jsonify({'preview': preview_data})
-        
+
     except ValidationError as e:
         return jsonify({'error': f'Invalid invoice data: {str(e)}'}), 400
     except Exception as e:
         return jsonify({'error': str(e)}), 500
+    finally:
+        db.close()
 
 
 @invoice_bp.route('/validate', methods=['POST'])

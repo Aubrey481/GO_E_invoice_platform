@@ -53,7 +53,7 @@ class InvoiceMessageService:
                 "id": invoice.id,
                 "paypal_invoice_id": invoice.paypal_invoice_id,
                 "invoice_number": invoice.invoice_number,
-                "status": invoice.status,
+                "status": invoice.status.upper(),
                 "preview_data": invoice.preview_data,
                 "created_at": invoice.created_at.isoformat() if invoice.created_at else None
             }
@@ -76,7 +76,7 @@ class InvoiceMessageService:
                 "id": invoice.id,
                 "paypal_invoice_id": invoice.paypal_invoice_id,
                 "invoice_number": invoice.invoice_number,
-                "status": invoice.status,
+                "status": invoice.status.upper(),
                 "preview_data": invoice.preview_data,
                 "created_at": invoice.created_at.isoformat() if invoice.created_at else None
             }
@@ -92,7 +92,7 @@ class InvoiceMessageService:
                 "id": invoice_message.id,
                 "paypal_invoice_id": invoice_message.paypal_invoice_id,
                 "invoice_number": invoice_message.invoice_number,
-                "status": invoice_message.status,
+                "status": invoice_message.status.upper(),
                 "preview_data": invoice_message.preview_data,
                 "created_at": invoice_message.created_at.isoformat() if invoice_message.created_at else None
             }
@@ -125,38 +125,50 @@ class InvoiceMessageService:
             try:
                 # Get current status from PayPal
                 paypal_status = PayPalAPI.get_invoice_status(invoice.paypal_invoice_id)
-                
-                # Use PayPal status directly (lowercase)
                 paypal_status_lower = paypal_status.lower()
-                
-                # Update if status has changed
+
+                # If invoice is already completed, do not update its status
+                if invoice.status.lower() in completed_statuses:
+                    # Add to completed_invoices if not already present
+                    completed_invoices.append({
+                        "id": invoice.id,
+                        "paypal_invoice_id": invoice.paypal_invoice_id,
+                        "invoice_number": invoice.invoice_number,
+                        "old_status": invoice.status.upper(),
+                        "new_status": invoice.status.upper(),
+                        "preview_data": invoice.preview_data,
+                        "created_at": invoice.created_at.isoformat() if invoice.created_at else None
+                    })
+                    continue
+
+                # Update if status has changed and not completed
                 if paypal_status_lower != invoice.status.lower():
                     self.repository.update_invoice_status(user_id, invoice.paypal_invoice_id, paypal_status_lower)
                     updated_count += 1
-                    
+
                     # Check if invoice was just completed
                     if paypal_status_lower in completed_statuses and invoice.status.lower() not in completed_statuses:
                         completed_invoices.append({
                             "id": invoice.id,
                             "paypal_invoice_id": invoice.paypal_invoice_id,
                             "invoice_number": invoice.invoice_number,
-                            "old_status": invoice.status,
-                            "new_status": paypal_status_lower,
+                            "old_status": invoice.status.upper(),
+                            "new_status": paypal_status_lower.upper(),
                             "preview_data": invoice.preview_data,
                             "created_at": invoice.created_at.isoformat() if invoice.created_at else None
                         })
-                
+
                 # Add to appropriate list based on current status
                 if paypal_status_lower not in completed_statuses:
                     unfinished_invoices.append({
                         "id": invoice.id,
                         "paypal_invoice_id": invoice.paypal_invoice_id,
                         "invoice_number": invoice.invoice_number,
-                        "status": paypal_status_lower,
+                        "status": paypal_status_lower.upper(),
                         "preview_data": invoice.preview_data,
                         "created_at": invoice.created_at.isoformat() if invoice.created_at else None
                     })
-                    
+
             except Exception as e:
                 print(f"Error refreshing invoice {invoice.paypal_invoice_id}: {e}")
                 # If we can't get status from PayPal, keep current status
@@ -165,7 +177,7 @@ class InvoiceMessageService:
                         "id": invoice.id,
                         "paypal_invoice_id": invoice.paypal_invoice_id,
                         "invoice_number": invoice.invoice_number,
-                        "status": invoice.status,
+                        "status": invoice.status.upper(),
                         "preview_data": invoice.preview_data,
                         "created_at": invoice.created_at.isoformat() if invoice.created_at else None
                     })
@@ -176,10 +188,9 @@ class InvoiceMessageService:
             "completed_invoices": completed_invoices
         }
 
-    def delete_invoice_message(self, invoice_id: int) -> Dict[str, Any]:
+    def delete_invoice_message(self, user_id: int, invoice_id: int) -> Dict[str, Any]:
         """Delete invoice message by ID"""
-        success = self.repository.delete_invoice_message_by_id(invoice_id)
-        
+        success = self.repository.delete_invoice_message_by_id(user_id, invoice_id)
         if success:
             return {
                 "success": True,
@@ -188,10 +199,9 @@ class InvoiceMessageService:
         else:
             raise ValueError(f"Invoice message with ID {invoice_id} not found")
     
-    def delete_invoice_message_by_paypal_id(self, paypal_invoice_id: str) -> Dict[str, Any]:
+    def delete_invoice_message_by_paypal_id(self, user_id: int, paypal_invoice_id: str) -> Dict[str, Any]:
         """Delete invoice message by PayPal invoice ID"""
-        success = self.repository.delete_invoice_message_by_paypal_id(paypal_invoice_id)
-        
+        success = self.repository.delete_invoice_message_by_paypal_id(user_id, paypal_invoice_id)
         if success:
             return {
                 "success": True,
@@ -200,10 +210,9 @@ class InvoiceMessageService:
         else:
             raise ValueError(f"Invoice message with PayPal ID {paypal_invoice_id} not found")
     
-    def delete_multiple_invoices(self, invoice_ids: List[int]) -> Dict[str, Any]:
+    def delete_multiple_invoices(self, user_id: int, invoice_ids: List[int]) -> Dict[str, Any]:
         """Delete multiple invoice messages by IDs"""
-        result = self.repository.delete_multiple_invoices_by_ids(invoice_ids)
-        
+        result = self.repository.delete_multiple_invoices_by_ids(user_id, invoice_ids)
         return {
             "success": True,
             "message": f"Deleted {result['deleted_count']} invoice messages",
@@ -241,6 +250,21 @@ class InvoiceMessageService:
             "send_to_recipient": send_to_recipient,
             "send_to_invoicer": send_to_invoicer,
             "invoice_data": updated_invoice
+        }
+
+    def get_invoice_message_by_invoice_number(self, user_id: int, invoice_number: str) -> Dict[str, Any]:
+        """Get invoice message by invoice number for a user"""
+        invoice = self.repository.get_invoice_message_by_invoice_number(user_id, invoice_number)
+        if not invoice:
+            raise ValueError(f"Invoice with number {invoice_number} not found for user {user_id}")
+        return {
+            "id": invoice.id,
+            "paypal_invoice_id": invoice.paypal_invoice_id,
+            "invoice_number": invoice.invoice_number,
+            "status": invoice.status.upper(),
+            "invoice_data": invoice.invoice_data,
+            "preview_data": invoice.preview_data,
+            "created_at": invoice.created_at.isoformat() if invoice.created_at else None
         }
 
  

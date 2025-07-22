@@ -138,6 +138,35 @@ class PayPalAPI:
             "invoice_id": invoice_id
         }
 
+    @classmethod
+    def download_invoice_pdf(cls, invoice_id: str) -> bytes:
+        """Download an existing invoice PDF from PayPal"""
+        client_id = os.getenv("PAYPAL_CLIENT_ID")
+        base_url = cls.BASE_URL
+        print(f"[PayPalAPI] Downloading PDF for invoice_id: {invoice_id}")
+        print(f"[PayPalAPI] Environment: {'sandbox' if 'sandbox' in base_url else 'live'}")
+        print(f"[PayPalAPI] Client ID: {client_id}")
+        access_token = cls.get_access_token()
+        headers = {
+            "Authorization": f"Bearer {access_token}",
+            "Accept": "application/pdf"
+        }
+        response = requests.get(
+            f"{cls.BASE_URL}/v2/invoicing/invoices/{invoice_id}/pdf",
+            headers=headers
+        )
+        if response.status_code != 200:
+            print(f"[PayPalAPI] PDF download failed: {response.status_code} - {response.text}")
+            raise Exception(f"Failed to download invoice PDF: {response.status_code} - {response.text}")
+        print(f"[PayPalAPI] PDF download success: {response.status_code}")
+        return response.content
+
+    @classmethod
+    def download_invoice_xml(cls, invoice_id: str) -> bytes:
+        """Download an existing invoice XML from PayPal (not natively supported, fallback to PDF)"""
+        print(f"[PayPalAPI] Downloading XML (PDF fallback) for invoice_id: {invoice_id}")
+        return cls.download_invoice_pdf(invoice_id)
+
 class InvoiceService:
     @classmethod
     def generate_invoice(cls, invoice: Invoice, format_type: str = "pdf") -> bytes:
@@ -210,6 +239,17 @@ class InvoiceService:
     @classmethod
     def _generate_pdf_invoice(cls, invoice: Invoice, invoice_id: str, view_url: str | None) -> bytes:
         """Generate PDF invoice using reportlab"""
+        print("[InvoiceService] Generating PDF with invoice data:")
+        print(f"  Invoice Number: {invoice.invoice_number}")
+        print(f"  Issue Date: {invoice.issue_date}")
+        print(f"  Supplier: {invoice.supplier.given_name} {invoice.supplier.surname}, Email: {invoice.supplier.email}, ABN: {invoice.supplier.abn}, Contact: {invoice.supplier.contact_info}")
+        print(f"  Customer: {invoice.customer.given_name} {invoice.customer.surname}, Email: {invoice.customer.email}, ABN: {invoice.customer.abn}, Contact: {invoice.customer.contact_info}")
+        print(f"  Items:")
+        for item in invoice.items:
+            print(f"    - {item.name}: Qty={item.quantity}, UnitCost={item.unit_cost}, Total={item.total_cost}, Desc={item.description}")
+        print(f"  Subtotal: {invoice.subtotal}")
+        print(f"  Tax %: {invoice.tax_percentage}")
+        print(f"  Total: {invoice.total_amount}")
         buffer = BytesIO()
         doc = SimpleDocTemplate(buffer, pagesize=A4)
         story = []
@@ -247,17 +287,13 @@ class InvoiceService:
         story.append(invoice_table)
         story.append(Spacer(1, 20))
         
-        # Supplier and Customer information
+        # Supplier and Customer information (without ABN and Contact)
         party_data = [
             ['Supplier:', f"{invoice.supplier.given_name} {invoice.supplier.surname}"],
             ['', f"Email: {invoice.supplier.email or 'N/A'}"],
-            ['', f"ABN: {invoice.supplier.abn or 'N/A'}"],
-            ['', f"Contact: {invoice.supplier.contact_info or 'N/A'}"],
             ['', ''],  # Empty row for spacing
             ['Customer:', f"{invoice.customer.given_name} {invoice.customer.surname}"],
-            ['', f"Email: {invoice.customer.email or 'N/A'}"],
-            ['', f"ABN: {invoice.customer.abn or 'N/A'}"],
-            ['', f"Contact: {invoice.customer.contact_info or 'N/A'}"]
+            ['', f"Email: {invoice.customer.email or 'N/A'}"]
         ]
         
         party_table = Table(party_data, colWidths=[1.5*inch, 4.5*inch])
@@ -384,7 +420,17 @@ class InvoiceService:
 
     @classmethod
     def _generate_xml_invoice(cls, invoice: Invoice, invoice_id: str, view_url: str | None) -> bytes:
-        """Generate XML invoice using standard XML format"""
+        print("[InvoiceService] Generating XML with invoice data:")
+        print(f"  Invoice Number: {invoice.invoice_number}")
+        print(f"  Issue Date: {invoice.issue_date}")
+        print(f"  Supplier: {invoice.supplier.given_name} {invoice.supplier.surname}, Email: {invoice.supplier.email}, ABN: {invoice.supplier.abn}, Contact: {invoice.supplier.contact_info}")
+        print(f"  Customer: {invoice.customer.given_name} {invoice.customer.surname}, Email: {invoice.customer.email}, ABN: {invoice.customer.abn}, Contact: {invoice.customer.contact_info}")
+        print(f"  Items:")
+        for item in invoice.items:
+            print(f"    - {item.name}: Qty={item.quantity}, UnitCost={item.unit_cost}, Total={item.total_cost}, Desc={item.description}")
+        print(f"  Subtotal: {invoice.subtotal}")
+        print(f"  Tax %: {invoice.tax_percentage}")
+        print(f"  Total: {invoice.total_amount}")
         from xml.etree.ElementTree import Element, SubElement, tostring
         from xml.dom import minidom
         
@@ -648,22 +694,23 @@ class InvoiceService:
     def export_from_form_data(cls, form_data: Dict, format_type: str = "pdf") -> bytes:
         """
         Export invoice from form data to PDF or XML format
-        
-        Args:
-            form_data: Raw form data dictionary
-            format_type: "pdf" or "xml"
-            
-        Returns:
-            bytes: Generated invoice file content
-        
-        Raises:
-            ValidationError: If form data is invalid
-            ValueError: If API key is missing
-            Exception: If invoice generation fails
+        Always generate locally. If paypal_invoice_id is present, fetch the PayPal view link and include it.
         """
+        paypal_invoice_id = form_data.get("paypal_invoice_id")
+        view_url = None
+        if paypal_invoice_id:
+            try:
+                details = PayPalAPI.get_invoice_details(paypal_invoice_id)
+                view_url = details.get("detail", {}).get("metadata", {}).get("invoicer_view_url")
+            except Exception as e:
+                print(f"[InvoiceService] Warning: Could not fetch PayPal view link: {e}")
+                view_url = None
         try:
             invoice = create_invoice_from_form_data(form_data)
-            return cls.generate_invoice(invoice, format_type)
+            if format_type.lower() == "xml":
+                return cls._generate_xml_invoice(invoice, paypal_invoice_id or "", view_url)
+            else:
+                return cls._generate_pdf_invoice(invoice, paypal_invoice_id or "", view_url)
         except ValidationError as e:
             raise ValueError(f"Invalid invoice data: {str(e)}")
 

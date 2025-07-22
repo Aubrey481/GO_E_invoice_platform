@@ -32,28 +32,28 @@ from app.models.invoice_model import Invoice, InvoiceItem, InvoiceParty, Payment
 
 
 def create_invoice_from_form_data(form_data: Dict) -> Invoice:
-    """Create Invoice from form data"""
-    # Handle frontend field name mismatches with hardcoded fallbacks
-    supplier_given_name = form_data.get('supplierGivenName') or form_data.get('supplierName', '').split()[0] if form_data.get('supplierName') else 'Default'
-    supplier_surname = form_data.get('supplierSurname') or ' '.join(form_data.get('supplierName', '').split()[1:]) if form_data.get('supplierName') and len(form_data.get('supplierName', '').split()) > 1 else 'Supplier'
-    
-    customer_given_name = form_data.get('customerGivenName') or form_data.get('customerName', '').split()[0] if form_data.get('customerName') else 'Default'
-    customer_surname = form_data.get('customerSurname') or ' '.join(form_data.get('customerName', '').split()[1:]) if form_data.get('customerName') and len(form_data.get('customerName', '').split()) > 1 else 'Customer'
-    
+    print("[DEBUG] create_invoice_from_form_data received:", form_data)
+    # Helper to get non-empty string
+    def get_non_empty(val):
+        return val if val and str(val).strip() else None
+
+    supplier_given_name = get_non_empty(form_data.get('supplierGivenName'))
+    supplier_surname = get_non_empty(form_data.get('supplierSurname'))
+    customer_given_name = get_non_empty(form_data.get('customerGivenName'))
+    customer_surname = get_non_empty(form_data.get('customerSurname'))
+
+    # Raise error if any required name is missing
+    if not supplier_given_name or not supplier_surname:
+        raise ValueError('Supplier given name and surname are required and cannot be empty.')
+    if not customer_given_name or not customer_surname:
+        raise ValueError('Customer given name and surname are required and cannot be empty.')
+
     supplier = InvoiceParty(
         given_name=supplier_given_name,
         surname=supplier_surname,
         contact_info=form_data.get('contactInfo'),
         abn=form_data.get('abn'),
         email=form_data.get('supplierEmail') or form_data.get('contactInfo'),
-        # address=PartyAddress(
-        #     address_line_1=form_data.get('supplierAddress1', ''),
-        #     address_line_2=form_data.get('supplierAddress2', ''),
-        #     admin_area_2=form_data.get('supplierCity', ''),
-        #     admin_area_1=form_data.get('supplierState', ''),
-        #     postal_code=form_data.get('supplierPostcode', ''),
-        #     country_code=form_data.get('supplierCountry', 'AU')
-        # )
     )
     customer = InvoiceParty(
         given_name=customer_given_name,
@@ -61,24 +61,27 @@ def create_invoice_from_form_data(form_data: Dict) -> Invoice:
         contact_info=form_data.get('customerContact'),
         abn=None,
         email=form_data.get('customerEmail') or form_data.get('customerContact'),
-        # address=PartyAddress(
-        #     address_line_1=form_data.get('customerAddress1', ''),
-        #     address_line_2=form_data.get('customerAddress2', ''),
-        #     admin_area_2=form_data.get('customerCity', ''),
-        #     admin_area_1=form_data.get('customerState', ''),
-        #     postal_code=form_data.get('customerPostcode', ''),
-        #     country_code=form_data.get('customerCountry', 'AU')
-        # )
     )
-    
-    # Create single item from form data
-    item = InvoiceItem(
-        name=form_data.get('description', ''),
-        quantity=int(form_data.get('quantity', 1)),
-        unit_cost=Decimal(str(form_data.get('unitPrice', '0'))),
-        description=form_data.get('description', '')
-    )
-    
+
+    # Support multiple items if present
+    items = []
+    if 'items' in form_data and isinstance(form_data['items'], list) and form_data['items']:
+        for item_data in form_data['items']:
+            items.append(InvoiceItem(
+                name=item_data.get('name') or item_data.get('description', ''),
+                quantity=int(item_data.get('quantity', 1)),
+                unit_cost=Decimal(str(item_data.get('unit_cost', item_data.get('unitPrice', '0')))),
+                description=item_data.get('description', '')
+            ))
+    else:
+        # Fallback to single item from flat form data
+        items.append(InvoiceItem(
+            name=form_data.get('description', ''),
+            quantity=int(form_data.get('quantity', 1)),
+            unit_cost=Decimal(str(form_data.get('unitPrice', '0'))),
+            description=form_data.get('description', '')
+        ))
+
     # Parse tax amount
     tax_percentage = None
     if form_data.get('gst'):
@@ -88,9 +91,10 @@ def create_invoice_from_form_data(form_data: Dict) -> Invoice:
             tax_percentage = None
     
     payment_term = None
-    if form_data.get('termType'):
+    term_type = form_data.get('termType')
+    if term_type:
         payment_term = PaymentTerm(
-            term_type=form_data.get('termType'),
+            term_type=term_type,
             due_date=form_data.get('dueDate') or None
         )
 
@@ -99,7 +103,7 @@ def create_invoice_from_form_data(form_data: Dict) -> Invoice:
         issue_date=form_data.get('issueDate', ''),
         supplier=supplier,
         customer=customer,
-        items=[item],
+        items=items,
         currency=form_data.get('currency', 'AUD'),
         notes=form_data.get('invoiceNote') or None,
         tax_percentage=tax_percentage,
@@ -121,9 +125,13 @@ def create_preview_data(invoice: Invoice) -> Dict:
         'supplier_abn': invoice.supplier.abn or '',
         'customer': f"{invoice.customer.given_name} {invoice.customer.surname}",
         'customer_email': invoice.customer.email or '',
-        'description': invoice.items[0].name if invoice.items else '',
-        'quantity': invoice.items[0].quantity if invoice.items else 0,
-        'unit_price': float(invoice.items[0].unit_cost) if invoice.items else 0,
+        'items': [
+            {
+                'description': item.name,
+                'quantity': item.quantity,
+                'unit_price': float(item.unit_cost)
+            } for item in invoice.items
+        ],
         'subtotal': float(invoice.subtotal),
         'gst': float(invoice.tax_percentage or 0),
         'total': float(invoice.total_amount),
@@ -132,5 +140,6 @@ def create_preview_data(invoice: Invoice) -> Dict:
             'due_date': invoice.payment_term.due_date
         } if invoice.payment_term else None,
         'notes': invoice.notes or '',
-        'terms': invoice.terms or ''
+        'terms': invoice.terms or '',
+        
     }
