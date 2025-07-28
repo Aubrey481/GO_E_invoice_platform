@@ -88,13 +88,7 @@ const handleLogin = () => {
 
         if (!res.ok) {
           const msg = data.error?.message || ''
-          if (msg.toLowerCase().includes('email')) {
-            ElMessage.error('Email does not exist, please check.')
-          } else if (msg.toLowerCase().includes('password')) {
-            ElMessage.error('Incorrect password')
-          } else {
-            ElMessage.error('Login failed.')
-          }
+          ElMessage.error(msg || 'Login failed.')
         } else {
           // 保存用户信息
           localStorage.setItem('userInfo', JSON.stringify({
