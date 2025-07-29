@@ -4,6 +4,7 @@ from app.exceptions import ValidationError
 from app.security.jwt_utils import create_access_token
 from flask import g
 from app.security.jwt_utils import token_required
+import re
 
 auth_bp = Blueprint('auth', __name__)
 auth_service = AuthService()
@@ -65,5 +66,96 @@ def change_password():
     user.hashed_password = hash_password(new_password)
     repo.update_user(user)
     return jsonify({'message': 'Password updated successfully!'})
+
+@auth_bp.route('/notification-email', methods=['GET'])
+@token_required
+def get_notification_email():
+    """Get user's notification email preference"""
+    try:
+        user_id = g.user_id
+        from app.data_access.user_repository import UserRepository
+        repo = UserRepository()
+        notification_email = repo.get_notification_email(user_id)
+        
+        return jsonify({
+            'success': True,
+            'data': {
+                'notification_email': notification_email
+            }
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@auth_bp.route('/notification-email', methods=['PUT'])
+@token_required
+def update_notification_email():
+    """Update user's notification email preference"""
+    try:
+        user_id = g.user_id
+        data = request.get_json() or {}
+        notification_email = data.get('notification_email')
+        
+        if not notification_email:
+            return jsonify({'error': 'Notification email is required'}), 400
+        
+        # Basic email validation
+        email_regex = r"^[\w\.-]+@[\w\.-]+\.\w+$"
+        if not re.match(email_regex, notification_email):
+            return jsonify({'error': 'Invalid email format'}), 400
+        
+        from app.data_access.user_repository import UserRepository
+        repo = UserRepository()
+        updated_user = repo.update_notification_email(user_id, notification_email)
+        
+        if updated_user:
+            return jsonify({
+                'success': True,
+                'message': 'Notification email updated successfully',
+                'data': {
+                    'notification_email': updated_user.notification_email
+                }
+            })
+        else:
+            return jsonify({'error': 'User not found'}), 404
+            
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@auth_bp.route('/test-notification', methods=['POST'])
+@token_required
+def test_notification():
+    """Send a test notification email"""
+    try:
+        user_id = g.user_id
+        data = request.get_json() or {}
+        notification_email = data.get('notification_email')
+        
+        if not notification_email:
+            return jsonify({'error': 'Notification email is required'}), 400
+        
+        # Basic email validation
+        email_regex = r"^[\w\.-]+@[\w\.-]+\.\w+$"
+        if not re.match(email_regex, notification_email):
+            return jsonify({'error': 'Invalid email format'}), 400
+        
+        # For now, just log the test notification (since we don't have real email service)
+        print(f"📧 TEST NOTIFICATION: Would send to {notification_email}")
+        print(f"   User ID: {user_id}")
+        print(f"   Test Invoice: TEST-001")
+        print(f"   Amount: $100.00")
+        print("-" * 50)
+        
+        return jsonify({
+            'success': True,
+            'message': 'Test notification logged successfully (check backend console)',
+            'data': {
+                'notification_email': notification_email,
+                'test_invoice': 'TEST-001',
+                'amount': '$100.00'
+            }
+        })
+            
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
 
 

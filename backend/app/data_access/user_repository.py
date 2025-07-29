@@ -13,7 +13,12 @@ class UserRepository:
     def save_user(self, email, username, hashed_password):
         db = SessionLocal()
         try:
-            user = User(email=email, username=username, hashed_password=hashed_password)
+            user = User(
+                email=email, 
+                username=username, 
+                hashed_password=hashed_password,
+                notification_email=email  # Set notification email to login email by default
+            )
             db.add(user)
             db.commit()
             db.refresh(user)
@@ -35,5 +40,27 @@ class UserRepository:
             db.commit()
             db.refresh(merged_user)
             return merged_user
+        finally:
+            db.close()
+
+    def update_notification_email(self, user_id: int, notification_email: str):
+        """Update user's notification email"""
+        db = SessionLocal()
+        try:
+            user = db.query(User).filter(User.id == user_id).first()
+            if user:
+                user.notification_email = notification_email
+                db.commit()
+                db.refresh(user)
+            return user
+        finally:
+            db.close()
+
+    def get_notification_email(self, user_id: int):
+        """Get user's notification email"""
+        db = SessionLocal()
+        try:
+            user = db.query(User).filter(User.id == user_id).first()
+            return user.notification_email if user else None
         finally:
             db.close()

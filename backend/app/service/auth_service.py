@@ -29,7 +29,12 @@ class AuthService:
 
         hashed = hash_password(password)
         user = self.repo.save_user(email, username, hashed)
-        return {"message": "User created", "user_id": user.id}
+        return {
+            "message": "User created successfully", 
+            "user_id": user.id,
+            "notification_email": user.notification_email,
+            "note": "Notification email has been set to your login email by default"
+        }
     
     def login(self, email, password):
         user = self.repo.find_by_email(email)

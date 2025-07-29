@@ -106,4 +106,16 @@ class InvoiceMessageRepository:
         return {
             "deleted_count": deleted_count,
             "not_found_ids": not_found_ids
-        } 
+        }
+    
+    def update_payment_notification_sent(self, invoice_id: int, notification_time) -> bool:
+        """Update payment notification sent timestamp for an invoice"""
+        invoice_message = self.db.query(InvoiceMessage).filter(
+            InvoiceMessage.id == invoice_id
+        ).first()
+        
+        if invoice_message:
+            invoice_message.payment_notification_sent = notification_time
+            self.db.commit()
+            return True
+        return False 

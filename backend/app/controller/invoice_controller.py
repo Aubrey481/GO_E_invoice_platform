@@ -4,6 +4,8 @@ from app.service.invoice_service import InvoiceService
 from app.utils.invoice_utils import create_invoice_from_form_data, create_preview_data
 from app.database import SessionLocal
 from app.service.invoice_message_service import InvoiceMessageService
+from app.service.auto_refresh_service import auto_refresh_service
+from app.service.email_service import email_service
 from io import BytesIO
 from app.security.jwt_utils import token_required
 
@@ -274,3 +276,223 @@ def send_invoice(paypal_invoice_id):
         return jsonify({'error': str(e)}), 500
     finally:
         db.close()
+
+
+# Auto-refresh and notification routes
+@invoice_bp.route('/auto-refresh/start', methods=['POST'])
+@token_required
+def start_auto_refresh():
+    """Start automated refresh process"""
+    try:
+        data = request.get_json() or {}
+        interval = data.get('interval', 300)  # Default 5 minutes
+        result = auto_refresh_service.start_auto_refresh()
+        return jsonify(result)
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@invoice_bp.route('/auto-refresh/stop', methods=['POST'])
+@token_required
+def stop_auto_refresh():
+    """Stop automated refresh process"""
+    try:
+        result = auto_refresh_service.stop_auto_refresh()
+        return jsonify(result)
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@invoice_bp.route('/auto-refresh/status', methods=['GET'])
+@token_required
+def get_auto_refresh_status():
+    """Get current auto-refresh status"""
+    try:
+        status = auto_refresh_service.get_status()
+        return jsonify({
+            'success': True,
+            'data': status
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@invoice_bp.route('/auto-refresh/interval', methods=['PUT'])
+@token_required
+def update_auto_refresh_interval():
+    """Update auto-refresh interval"""
+    try:
+        data = request.get_json() or {}
+        interval = data.get('interval', 300)
+        result = auto_refresh_service.set_interval(interval)
+        return jsonify(result)
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@invoice_bp.route('/test-email', methods=['POST'])
+@token_required
+def test_email():
+    """Send a test email notification"""
+    try:
+        user_id = g.user_id
+        data = request.get_json() or {}
+        notification_email = data.get('notification_email')
+        
+        if not notification_email:
+            return jsonify({'error': 'Notification email is required'}), 400
+        
+        # Get user info
+        from app.data_access.user_repository import UserRepository
+        repo = UserRepository()
+        user = repo.find_by_id(user_id)
+        
+        if not user:
+            return jsonify({'error': 'User not found'}), 404
+        
+        # Send test email
+        test_data = {
+            'invoice_number': 'TEST-001',
+            'amount': '$100.00'
+        }
+        
+        success = email_service.send_test_email(notification_email, test_data)
+        
+        if success:
+            return jsonify({
+                'success': True,
+                'message': 'Test email sent successfully (check backend console for details)',
+                'data': {
+                    'notification_email': notification_email,
+                    'user_name': user.username
+                }
+            })
+        else:
+            return jsonify({'error': 'Failed to send test email'}), 500
+            
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@invoice_bp.route('/send-reminder/<invoice_number>', methods=['POST'])
+@token_required
+def send_reminder_email(invoice_number):
+    """Send reminder email to customer for a specific invoice"""
+    try:
+        user_id = g.user_id
+        data = request.get_json() or {}
+        
+        # Get custom email content if provided
+        custom_content = None
+        if data.get('custom_content'):
+            custom_content = {
+                'subject': data['custom_content'].get('subject'),
+                'body': data['custom_content'].get('body')
+            }
+        
+        # Get custom email address if provided
+        custom_email = data.get('custom_email')
+        
+        # Validate custom email if provided
+        if custom_email:
+            import re
+            email_regex = r"^[\w\.-]+@[\w\.-]+\.\w+$"
+            if not re.match(email_regex, custom_email):
+                return jsonify({'error': 'Invalid custom email format'}), 400
+        
+        # Get invoice details for reminder
+        db = SessionLocal()
+        try:
+            invoice_message_service = InvoiceMessageService(db)
+            reminder_data = invoice_message_service.get_invoice_for_reminder(user_id, invoice_number)
+            
+            # Send reminder email
+            success = email_service.send_reminder_email(
+                customer_email=reminder_data['customer_email'],
+                reminder_data=reminder_data,
+                custom_content=custom_content,
+                custom_email=custom_email
+            )
+            
+            # Determine which email was used for the message
+            email_used = custom_email or reminder_data['customer_email']
+            
+            if success:
+                return jsonify({
+                    'success': True,
+                    'message': f'Reminder email sent successfully to {email_used}',
+                    'data': {
+                        'invoice_number': invoice_number,
+                        'original_customer_email': reminder_data['customer_email'],
+                        'email_used': email_used,
+                        'customer_name': reminder_data['customer_name'],
+                        'amount': reminder_data['total_amount'],
+                        'custom_email_used': custom_email is not None
+                    }
+                })
+            else:
+                return jsonify({'error': 'Failed to send reminder email'}), 500
+                
+        finally:
+            db.close()
+            
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 404
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@invoice_bp.route('/get-reminder-data/<invoice_number>', methods=['GET'])
+@token_required
+def get_reminder_data(invoice_number):
+    """Get invoice data for reminder email (for frontend to populate form)"""
+    try:
+        user_id = g.user_id
+        
+        db = SessionLocal()
+        try:
+            invoice_message_service = InvoiceMessageService(db)
+            reminder_data = invoice_message_service.get_invoice_for_reminder(user_id, invoice_number)
+            
+            # Provide default email template
+            default_template = {
+                'subject': f'Friendly Reminder: Payment Due for Invoice #{invoice_number}',
+                'body': f"""Hi {reminder_data['customer_name']},
+
+We hope you're doing well!
+
+This is a gentle reminder that payment for the following invoice is still pending:
+
+Invoice Details:
+Invoice Number: {invoice_number}
+Issued By: {reminder_data['sender_name']}
+Amount: ${reminder_data['total_amount']} AUD
+
+Please process the payment at your earliest convenience.
+
+Thank you for your business!
+
+Best regards,
+{reminder_data['sender_name']}"""
+            }
+            
+            return jsonify({
+                'success': True,
+                'data': {
+                    'invoice_number': invoice_number,
+                    'customer_email': reminder_data['customer_email'],
+                    'customer_name': reminder_data['customer_name'],
+                    'sender_name': reminder_data['sender_name'],
+                    'total_amount': reminder_data['total_amount'],
+                    'status': reminder_data['status'],
+                    'default_template': default_template
+                }
+            })
+            
+        finally:
+            db.close()
+            
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 404
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500

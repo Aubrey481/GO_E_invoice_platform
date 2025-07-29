@@ -10,4 +10,5 @@ class User(Base):
     email = Column(String, unique=True, nullable=False)
     username = Column(String, nullable=False)
     hashed_password = Column(String, nullable=False)
+    notification_email = Column(String, nullable=True)  # Email for receiving notifications
     

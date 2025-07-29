@@ -23,5 +23,8 @@ class InvoiceMessage(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     
+    # Notification tracking
+    payment_notification_sent = Column(DateTime(timezone=True), nullable=True)  # Track when payment notification was sent
+    
     def __repr__(self):
         return f"<InvoiceMessage(id={self.id}, invoice_number='{self.invoice_number}', status='{self.status}')>" 

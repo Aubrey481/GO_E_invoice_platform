@@ -79,7 +79,8 @@ class InvoiceMessageService:
                 "invoice_number": invoice.invoice_number,
                 "status": invoice.status.upper(),
                 "preview_data": invoice.preview_data,
-                "created_at": invoice.created_at.isoformat() if invoice.created_at else None
+                "created_at": invoice.created_at.isoformat() if invoice.created_at else None,
+                "payment_notification_sent": invoice.payment_notification_sent.isoformat() if invoice.payment_notification_sent else None
             }
             for invoice in history_invoices
         ]
@@ -245,5 +246,55 @@ class InvoiceMessageService:
             "preview_data": invoice.preview_data,
             "created_at": invoice.created_at.isoformat() if invoice.created_at else None
         }
+    
+    def get_invoice_for_reminder(self, user_id: int, invoice_number: str) -> Dict[str, Any]:
+        """Get invoice details for sending reminder email"""
+        invoice = self.repository.get_invoice_message_by_invoice_number(user_id, invoice_number)
+        if not invoice:
+            raise ValueError(f"Invoice with number {invoice_number} not found for user {user_id}")
+        
+        # Extract customer email from invoice data
+        invoice_data = invoice.invoice_data
+        customer_email = None
+        
+        # Try different possible field names for customer email
+        if isinstance(invoice_data, dict):
+            customer_email = (
+                invoice_data.get('customerEmail') or 
+                invoice_data.get('customer_email') or 
+                invoice_data.get('customerContact') or
+                invoice_data.get('customer_contact')
+            )
+        
+        if not customer_email:
+            raise ValueError(f"Customer email not found for invoice {invoice_number}")
+        
+        # Extract other details
+        customer_name = invoice_data.get('customerName', 'Customer')
+        sender_name = invoice_data.get('supplierName', 'Your Company')
+        total_amount = invoice.preview_data.get('total', '0.00') if invoice.preview_data else '0.00'
+        
+        return {
+            "invoice_number": invoice.invoice_number,
+            "customer_email": customer_email,
+            "customer_name": customer_name,
+            "sender_name": sender_name,
+            "total_amount": total_amount,
+            "status": invoice.status.upper(),
+            "preview_data": invoice.preview_data
+        }
+    
+    def mark_payment_notification_sent(self, invoice_id: int) -> bool:
+        """Mark that a payment notification has been sent for an invoice"""
+        try:
+            from datetime import datetime
+            success = self.repository.update_payment_notification_sent(invoice_id, datetime.now())
+            if success:
+                self.db.commit()
+                return True
+            return False
+        except Exception as e:
+            print(f"Error marking payment notification sent: {e}")
+            return False
 
  

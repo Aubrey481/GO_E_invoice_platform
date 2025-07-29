@@ -5,6 +5,7 @@ from app.database import Base, engine
 from app.exceptions import AppError
 from flask_cors import CORS
 from dotenv import load_dotenv
+from app.service.auto_refresh_service import auto_refresh_service
 import traceback
 
 # Import models to ensure they are registered with SQLAlchemy
@@ -39,4 +40,20 @@ def handle_app_error(e):
     return jsonify(response), e.status_code
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5020)
+    # Start the auto-refresh service automatically
+    print("🔄 Starting auto-refresh service...")
+    auto_refresh_service.start_auto_refresh()
+    print("✅ Auto-refresh service started successfully")
+    print("📧 Email notifications will be sent when invoices are paid")
+    print("⏰ Refresh interval: 5 minutes")
+    print("=" * 60)
+    
+    try:
+        app.run(host='0.0.0.0', port=5020, debug=True)
+    except KeyboardInterrupt:
+        print("\n🛑 Stopping auto-refresh service...")
+        auto_refresh_service.stop_auto_refresh()
+        print("✅ Auto-refresh service stopped")
+    except Exception as e:
+        print(f"❌ Error in Flask app: {e}")
+        auto_refresh_service.stop_auto_refresh()
