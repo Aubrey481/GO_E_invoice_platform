@@ -3,6 +3,7 @@ from typing import List, Dict, Any
 from sqlalchemy.orm import Session
 from app.data_access.invoice_message_repository import InvoiceMessageRepository
 from app.utils.invoice_utils import create_preview_data
+import concurrent.futures
 
 
 class InvoiceMessageService:
@@ -102,85 +103,63 @@ class InvoiceMessageService:
     def refresh_invoices(self, user_id: int) -> Dict[str, Any]:
         """
         Refresh invoice statuses from PayPal API and return updated unfinished invoices
-        
-        Returns:
-            Dict containing:
-            - updated_count: Number of invoices updated
-            - unfinished_invoices: List of unfinished invoices (not completed)
-            - completed_invoices: List of newly completed invoices (paid, marked_as_paid, partially_refunded)
+        Only refresh invoices with status 'SENT' for the current user, using parallel API calls and bulk DB updates.
         """
         from app.service.invoice_service import PayPalAPI
         
-        # Get all invoices from database
-        all_invoices = self.repository.get_all_invoices(user_id)
-        
+        # Only get SENT invoices for this user
+        sent_invoices = self.repository.get_invoices_by_status(user_id, ["SENT"])
         updated_count = 0
         completed_invoices = []
         unfinished_invoices = []
-        
-        # Define completed statuses
         completed_statuses = ["paid", "marked_as_paid", "partially_refunded"]
         
-        for invoice in all_invoices:
+        # Helper to fetch status from PayPal
+        def fetch_status(invoice):
             try:
-                # Get current status from PayPal
                 paypal_status = PayPalAPI.get_invoice_status(invoice.paypal_invoice_id)
-                paypal_status_lower = paypal_status.lower()
-
-                # If invoice is already completed, do not update its status
-                if invoice.status.lower() in completed_statuses:
-                    # Add to completed_invoices if not already present
+                return (invoice, paypal_status.lower())
+            except Exception as e:
+                print(f"Error refreshing invoice {invoice.paypal_invoice_id}: {e}")
+                return (invoice, invoice.status.lower())  # fallback to current status
+        
+        # Parallel API calls
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
+            results = list(executor.map(fetch_status, sent_invoices))
+        
+        # Collect updates
+        status_updates = []
+        for invoice, paypal_status_lower in results:
+            # Update if status has changed
+            if paypal_status_lower != invoice.status.lower():
+                status_updates.append((invoice.paypal_invoice_id, paypal_status_lower))
+                updated_count += 1
+                # If just completed, add to completed_invoices
+                if paypal_status_lower in completed_statuses and invoice.status.lower() not in completed_statuses:
                     completed_invoices.append({
                         "id": invoice.id,
                         "paypal_invoice_id": invoice.paypal_invoice_id,
                         "invoice_number": invoice.invoice_number,
                         "old_status": invoice.status.upper(),
-                        "new_status": invoice.status.upper(),
+                        "new_status": paypal_status_lower.upper(),
                         "preview_data": invoice.preview_data,
                         "created_at": invoice.created_at.isoformat() if invoice.created_at else None
                     })
-                    continue
-
-                # Update if status has changed and not completed
-                if paypal_status_lower != invoice.status.lower():
-                    self.repository.update_invoice_status(user_id, invoice.paypal_invoice_id, paypal_status_lower)
-                    updated_count += 1
-
-                    # Check if invoice was just completed
-                    if paypal_status_lower in completed_statuses and invoice.status.lower() not in completed_statuses:
-                        completed_invoices.append({
-                            "id": invoice.id,
-                            "paypal_invoice_id": invoice.paypal_invoice_id,
-                            "invoice_number": invoice.invoice_number,
-                            "old_status": invoice.status.upper(),
-                            "new_status": paypal_status_lower.upper(),
-                            "preview_data": invoice.preview_data,
-                            "created_at": invoice.created_at.isoformat() if invoice.created_at else None
-                        })
-
-                # Add to appropriate list based on current status
-                if paypal_status_lower not in completed_statuses:
-                    unfinished_invoices.append({
-                        "id": invoice.id,
-                        "paypal_invoice_id": invoice.paypal_invoice_id,
-                        "invoice_number": invoice.invoice_number,
-                        "status": paypal_status_lower.upper(),
-                        "preview_data": invoice.preview_data,
-                        "created_at": invoice.created_at.isoformat() if invoice.created_at else None
-                    })
-
-            except Exception as e:
-                print(f"Error refreshing invoice {invoice.paypal_invoice_id}: {e}")
-                # If we can't get status from PayPal, keep current status
-                if invoice.status.lower() not in completed_statuses:
-                    unfinished_invoices.append({
-                        "id": invoice.id,
-                        "paypal_invoice_id": invoice.paypal_invoice_id,
-                        "invoice_number": invoice.invoice_number,
-                        "status": invoice.status.upper(),
-                        "preview_data": invoice.preview_data,
-                        "created_at": invoice.created_at.isoformat() if invoice.created_at else None
-                    })
+            # Add to unfinished if still not completed
+            if paypal_status_lower not in completed_statuses:
+                unfinished_invoices.append({
+                    "id": invoice.id,
+                    "paypal_invoice_id": invoice.paypal_invoice_id,
+                    "invoice_number": invoice.invoice_number,
+                    "status": paypal_status_lower.upper(),
+                    "preview_data": invoice.preview_data,
+                    "created_at": invoice.created_at.isoformat() if invoice.created_at else None
+                })
+        
+        # Bulk DB update
+        for paypal_invoice_id, new_status in status_updates:
+            self.repository.update_invoice_status(user_id, paypal_invoice_id, new_status)
+        self.db.commit()
         
         return {
             "updated_count": updated_count,

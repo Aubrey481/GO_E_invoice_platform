@@ -150,7 +150,17 @@ const refreshInvoices = async () => {
     })
 
     if (res.ok) {
-      await fetchInvoices()
+      const result = await res.json()
+      
+      // Use the data returned from refresh endpoint directly
+      if (result.pending_invoices && result.history_invoices) {
+        const allInvoices = [...result.pending_invoices, ...result.history_invoices]
+        invoices.value = allInvoices
+      } else {
+        // Fallback to fetching invoices if new data structure not available
+        await fetchInvoices()
+      }
+      
       ElMessage.success('Refreshed successfully')
     } else {
       throw new Error('Refresh request failed')

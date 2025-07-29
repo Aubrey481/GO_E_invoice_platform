@@ -162,8 +162,8 @@ const changePassword = async () => {
     const data = await res.json()
     if (res.ok) {
       ElMessage.success(data.message || 'Password updated successfully!')
-      passwordDialogVisible.value = false
-      resetPasswordForm()
+    passwordDialogVisible.value = false
+    resetPasswordForm()
     } else {
       ElMessage.error(data.error || data.message || 'Password update failed')
     }
@@ -179,7 +179,7 @@ onMounted(() => {
   const userStr = localStorage.getItem('userInfo')
   if (userStr) {
     try {
-      const user = JSON.parse(userStr)
+    const user = JSON.parse(userStr)
       form.email = user.email || ''
       form.username = user.username || ''
     } catch (parseError) {
