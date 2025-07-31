@@ -11,7 +11,7 @@
     </div>
 
     <el-table
-      :data="filteredInvoices"
+      :data="paginatedInvoices"
       :row-key="row => row.invoice_number || row.invoiceNumber"
       class="no-border-table"
       :border="false"
@@ -56,12 +56,26 @@
 
       <el-table-column label="Operation">
         <template #default="scope">
-          <el-button size="small" @click="viewInvoice(scope.row)">View</el-button>
-          <el-button size="small" type="primary" @click="download(scope.row, 'pdf')">Download PDF</el-button>
-          <el-button size="small" type="info" @click="download(scope.row, 'xml')">Download XML</el-button>
+          <div style="display: flex; flex-direction: column; gap: 6px; margin-right: 30px;">
+            <el-button size="small" style="width: 120px; margin-left: 10px;" @click="viewInvoice(scope.row)">View</el-button>
+            <el-button size="small" style="width: 120px; margin-left: 10px;" type="primary" @click="download(scope.row, 'pdf')">Download PDF</el-button>
+            <el-button size="small" style="width: 120px; margin-left: 10px;" type="info" @click="download(scope.row, 'xml')">Download XML</el-button>
+          </div>
         </template>
       </el-table-column>
     </el-table>
+
+    <!-- 分页组件 -->
+    <el-pagination
+      v-model:current-page="currentPage"
+      v-model:page-size="pageSize"
+      :page-sizes="[5, 10, 20, 50]"
+      :total="filteredInvoices.length"
+      layout="total, sizes, prev, pager, next, jumper"
+      style="margin-top: 20px; text-align: center"
+      @size-change="handleSizeChange"
+      @current-change="handleCurrentChange"
+    />
 
     <!-- 预览弹窗 -->
     <el-dialog
@@ -96,7 +110,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 
 const invoices = ref([])
@@ -104,6 +118,10 @@ const loading = ref(false)
 const searchKeyword = ref('')
 const previewDialogVisible = ref(false)
 const previewData = ref(null)
+
+// 分页相关
+const currentPage = ref(1)
+const pageSize = ref(5)
 
 const getAuthHeaders = () => {
   const token = localStorage.getItem('access_token')
@@ -273,6 +291,29 @@ const filteredInvoices = computed(() => {
     const invoiceNumber = (invoice.invoice_number || invoice.invoiceNumber || '').toLowerCase()
     return invoiceNumber.includes(keyword)
   })
+})
+
+// 分页后的数据
+const paginatedInvoices = computed(() => {
+  const start = (currentPage.value - 1) * pageSize.value
+  const end = start + pageSize.value
+  return filteredInvoices.value.slice(start, end)
+})
+
+// 处理页大小改变
+const handleSizeChange = (val) => {
+  pageSize.value = val
+  currentPage.value = 1 // 重置到第一页
+}
+
+// 处理当前页改变
+const handleCurrentChange = (val) => {
+  currentPage.value = val
+}
+
+// 监听搜索关键词变化，重置到第一页
+watch(searchKeyword, () => {
+  currentPage.value = 1
 })
 
 onMounted(fetchSendHistory)

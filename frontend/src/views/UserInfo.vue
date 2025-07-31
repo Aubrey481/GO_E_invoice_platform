@@ -12,9 +12,17 @@
           <el-input v-model="form.username" disabled />
         </el-form-item>
 
-        <el-form-item>
-          <el-button type="warning" @click="showPasswordDialog">Modify Password</el-button>
+        <el-form-item class="button-group">
+          <div class="button-wrapper">
+            <el-button type="warning" @click="showPasswordDialog">
+              Modify Password
+            </el-button>
+            <el-button type="primary" @click="showEmailDialog">
+              Modify Notification Email
+            </el-button>
+          </div>
         </el-form-item>
+
       </el-form>
     </el-card>
 
@@ -63,6 +71,46 @@
         </el-form-item>
       </el-form>
     </el-dialog>
+
+    <!-- 修改邮箱弹窗 -->
+    <el-dialog
+      v-model="emailDialogVisible"
+      title="Change Email"
+      width="500px"
+      :before-close="handleEmailDialogClose"
+    >
+      <el-form
+        :model="emailForm"
+        :rules="emailRules"
+        ref="emailFormRef"
+        label-width="120px"
+      >
+        <el-form-item>
+          <span style="font-size: 14px; color: #606266;">
+            Current notification email: <strong>{{ form.email }}</strong>
+          </span>
+        </el-form-item>
+
+        <el-form-item label="New Email" prop="notification_email">
+          <el-input
+            v-model="emailForm.notification_email"
+            placeholder="Enter a new email for refresh notifications"
+          />
+        </el-form-item>
+
+        <el-form-item>
+          <div style="font-size: 13px; color: #e90d27; margin-top: -10px;">
+            * The new email is only used for receiving invoice refresh notifications, NOT for login.
+          </div>
+        </el-form-item>
+
+        <el-form-item>
+          <el-button @click="cancelEmailChange">Cancel</el-button>
+          <el-button type="primary" @click="changeEmail" :loading="isChangingEmail">Confirm</el-button>
+        </el-form-item>
+      </el-form>
+    </el-dialog>
+
   </div>
 </template>
 
@@ -76,7 +124,7 @@ const form = reactive({
   username: ''
 })
 
-// 密码修改相关
+// 修改密码部分
 const passwordDialogVisible = ref(false)
 const passwordFormRef = ref(null)
 const isChangingPassword = ref(false)
@@ -109,7 +157,6 @@ const passwordRules = {
   ]
 }
 
-// 弹窗控制
 const showPasswordDialog = () => {
   passwordDialogVisible.value = true
   resetPasswordForm()
@@ -162,8 +209,8 @@ const changePassword = async () => {
     const data = await res.json()
     if (res.ok) {
       ElMessage.success(data.message || 'Password updated successfully!')
-    passwordDialogVisible.value = false
-    resetPasswordForm()
+      passwordDialogVisible.value = false
+      resetPasswordForm()
     } else {
       ElMessage.error(data.error || data.message || 'Password update failed')
     }
@@ -174,12 +221,92 @@ const changePassword = async () => {
   }
 }
 
+// 修改邮箱部分
+const emailDialogVisible = ref(false)
+const emailFormRef = ref(null)
+const isChangingEmail = ref(false)
+
+const emailForm = reactive({
+  notification_email: ''
+})
+
+const emailRules = {
+  notification_email: [
+    { required: true, message: 'Please enter a new email', trigger: 'blur' },
+    {
+      type: 'email',
+      message: 'Please enter a valid email address',
+      trigger: 'blur'
+    }
+  ]
+}
+
+const showEmailDialog = () => {
+  emailDialogVisible.value = true
+  resetEmailForm()
+}
+
+const cancelEmailChange = () => {
+  emailDialogVisible.value = false
+  resetEmailForm()
+}
+
+const handleEmailDialogClose = () => {
+  ElMessageBox.confirm(
+    'Are you sure you want to close the email modification window?',
+    'Confirm',
+    {
+      confirmButtonText: 'Yes',
+      cancelButtonText: 'No',
+      type: 'warning'
+    }
+  ).then(() => {
+    emailDialogVisible.value = false
+    resetEmailForm()
+  }).catch(() => {})
+}
+
+const resetEmailForm = () => {
+  emailForm.notification_email = ''
+  if (emailFormRef.value) emailFormRef.value.clearValidate()
+}
+
+const changeEmail = async () => {
+  if (!emailFormRef.value) return
+  try {
+    await emailFormRef.value.validate()
+    isChangingEmail.value = true
+    const res = await fetch('http://localhost:5020/notification-email', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${localStorage.getItem('access_token')}`
+      },
+      body: JSON.stringify({
+        notification_email: emailForm.notification_email
+      })
+    })
+    const data = await res.json()
+    if (res.ok && data.success) {
+      ElMessage.success(data.message || 'Email updated successfully!')
+      emailDialogVisible.value = false
+      resetEmailForm()
+    } else {
+      ElMessage.error(data.error || data.message || 'Email update failed')
+    }
+  } catch (error) {
+    ElMessage.error('Email update failed: ' + error.message)
+  } finally {
+    isChangingEmail.value = false
+  }
+}
+
 // 页面加载时从 localStorage 加载用户信息
 onMounted(() => {
   const userStr = localStorage.getItem('userInfo')
   if (userStr) {
     try {
-    const user = JSON.parse(userStr)
+      const user = JSON.parse(userStr)
       form.email = user.email || ''
       form.username = user.username || ''
     } catch (parseError) {
@@ -213,4 +340,21 @@ onMounted(() => {
   margin-bottom: 20px;
   text-align: center;
 }
+
+.button-group {
+  justify-content: center;
+}
+
+.button-wrapper {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+}
+
+.button-wrapper .el-button {
+  min-width: 140px;
+  height: 40px;
+  font-size: 14px;
+}
+
 </style>

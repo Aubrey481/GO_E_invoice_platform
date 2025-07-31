@@ -1,9 +1,7 @@
 <template>
   <div style="background-color: #DBF4FF; padding: 10px 40px 40px; min-height: calc(100vh - 100px);">
-    <!-- 添加卡片容器 -->
     <el-card shadow="hover" style="max-width: 1200px; margin: auto; padding: 40px; border-radius: 12px;">
-    <!-- 添加标题 -->
-    <h2 class="card-title">Create Your Invoice Here</h2>
+      <h2 class="card-title">Create Your Invoice Here</h2>
       <form @submit.prevent="handleSubmit" style="display: flex; gap: 40px; justify-content: center;">
         <!-- 左侧字段 -->
         <div style="flex: 1;">
@@ -16,18 +14,28 @@
               placeholder="Select date"
               format="YYYY/MM/DD"
               value-format="YYYY-MM-DD"
-              :required="requiredFields.includes(key)"
-              class="custom-input-style"
+              :class="['custom-input-style', { 'invalid-field': showValidation && !form[key] }]"
               style="width: 100%;"
             />
-            <input
-              v-else
-              v-model="form[key]"
-              :type="key.includes('Email') ? 'email' : 'text'"
-              :required="requiredFields.includes(key)"
-              style="width: 100%; padding: 6px;"
-              :title="getFieldTitle(key)"
-            />
+            <div v-else style="position: relative;">
+              <input
+                :ref="key === 'invoiceNumber' ? invoiceNumberRef : null"
+                v-model="form[key]"
+                :type="key.includes('Email') ? 'email' : 'text'"
+                style="width: 100%; padding: 6px;"
+                :title="getFieldTitle(key)"
+                :class="{
+                  'invalid-field': showValidation && !form[key],
+                  'invoice-duplicate': key === 'invoiceNumber' && invoiceNumberDuplicate
+                }"
+              />
+              <el-icon
+                v-if="key === 'invoiceNumber' && invoiceNumberDuplicate"
+                style="position: absolute; right: 8px; top: 6px; color: red;"
+              >
+                <CircleClose />
+              </el-icon>
+            </div>
           </div>
         </div>
 
@@ -35,36 +43,65 @@
         <div style="flex: 1;">
           <div style="margin-bottom: 16px;">
             <label>Description</label>
-            <input v-model="form.description" type="text" required style="width: 100%; padding: 6px;" title="Item description is required" />
+            <input
+              v-model="form.description"
+              type="text"
+              style="width: 100%; padding: 6px;"
+              title="Item description is required"
+              :class="{ 'invalid-field': showValidation && !form.description }"
+            />
           </div>
           <div style="margin-bottom: 16px;">
             <label>Quantity</label>
-            <input v-model="form.quantity" type="number" required min="1" step="1" style="width: 100%; padding: 6px;" title="Quantity must be a positive integer" />
+            <input
+              v-model="form.quantity"
+              type="number"
+              min="1"
+              step="1"
+              style="width: 100%; padding: 6px;"
+              title="Quantity must be a positive integer"
+              :class="{ 'invalid-field': showValidation && !form.quantity }"
+            />
           </div>
           <div style="margin-bottom: 16px;">
             <label>Unit Price</label>
-            <input v-model="form.unitPrice" type="number" required min="0" step="0.01" style="width: 100%; padding: 6px;" title="Unit price must be zero or positive" />
+            <input
+              v-model="form.unitPrice"
+              type="number"
+              min="0"
+              step="0.01"
+              style="width: 100%; padding: 6px;"
+              title="Unit price must be zero or positive"
+              :class="{ 'invalid-field': showValidation && !form.unitPrice }"
+            />
           </div>
           <div style="margin-bottom: 16px;">
             <label>GST (%)</label>
-            <input v-model="form.gst" type="number" required min="0" step="0.01" style="width: 100%; padding: 6px;" title="Enter percentage (e.g., 10 for 10%). Backend multiplies it by 0.01 * total." />
+            <input
+              v-model="form.gst"
+              type="number"
+              min="0"
+              step="0.01"
+              style="width: 100%; padding: 6px;"
+              title="Enter percentage (e.g., 10 for 10%)"
+              :class="{ 'invalid-field': showValidation && !form.gst }"
+            />
           </div>
           <div style="margin-bottom: 16px;">
             <label>Total price per item</label>
-            <input v-model="form.totalPerItem" type="number" style="width: 100%; padding: 6px;" readonly title="Automatically calculated" />
+            <input v-model="form.totalPerItem" type="number" style="width: 100%; padding: 6px;" readonly />
           </div>
           <div style="margin-bottom: 16px;">
             <label>Total Price</label>
-            <input v-model="form.totalPrice" type="number" style="width: 100%; padding: 6px;" readonly title="Automatically calculated" />
+            <input v-model="form.totalPrice" type="number" style="width: 100%; padding: 6px;" readonly />
           </div>
           <div style="margin-bottom: 16px;">
             <label>Total amount payable</label>
-            <input v-model="form.totalPayable" type="number" style="width: 100%; padding: 6px;" readonly title="Automatically calculated" />
+            <input v-model="form.totalPayable" type="number" style="width: 100%; padding: 6px;" readonly />
           </div>
         </div>
       </form>
 
-      <!-- 按钮样式 -->
       <div style="display: flex; justify-content: center; gap: 20px; margin-top: 30px;">
         <el-button @click="handleBack" type="info" plain>Back</el-button>
         <el-button @click="handleReset" type="danger">Reset</el-button>
@@ -74,13 +111,15 @@
   </div>
 </template>
 
-
 <script setup>
-import { ref, watch } from 'vue'
+import { ref, watch, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useRouter } from 'vue-router'
+import { CircleClose } from '@element-plus/icons-vue'
 
 const router = useRouter()
+const invoiceNumberRef = ref(null)
+const invoiceNumberDuplicate = ref(false)
 
 const initialForm = {
   invoiceNumber: '',
@@ -103,6 +142,7 @@ const initialForm = {
 }
 
 const form = ref({ ...initialForm })
+const showValidation = ref(false)
 
 const requiredFields = [
   'supplierGivenName', 'supplierSurname', 'supplierEmail',
@@ -125,14 +165,27 @@ const leftFields = {
 
 const getFieldTitle = (key) => {
   const map = {
-    supplierEmail: 'Required, must be valid email',
-    customerEmail: 'Required, must be valid email',
+    supplierEmail: 'Required',
+    customerEmail: 'Required',
     issueDate: 'Required',
     invoiceNote: 'Optional',
     invoiceNumber: 'Optional',
     terms: 'Optional'
   }
   return map[key] || 'Required'
+}
+
+const validateForm = () => {
+  showValidation.value = true
+  for (const key of requiredFields) {
+    const value = form.value[key]
+    if (!value || value.toString().trim() === '') {
+      const fieldLabel = leftFields[key] || key
+      ElMessage.error(`${fieldLabel} cannot be empty`)
+      return false
+    }
+  }
+  return true
 }
 
 watch([() => form.value.quantity, () => form.value.unitPrice], () => {
@@ -153,6 +206,8 @@ watch(() => form.value.gst, () => {
 
 const handleReset = () => {
   form.value = { ...initialForm }
+  showValidation.value = false
+  invoiceNumberDuplicate.value = false
   ElMessage.success('Form has been reset.')
 }
 
@@ -161,6 +216,10 @@ const handleBack = () => {
 }
 
 const handleSubmit = async () => {
+  if (!validateForm()) return
+
+  invoiceNumberDuplicate.value = false
+
   try {
     const res = await fetch('http://localhost:5020/invoice/validate', {
       method: 'POST',
@@ -171,7 +230,26 @@ const handleSubmit = async () => {
 
     const validation = await res.json()
     if (!validation.valid) {
-      ElMessage.error('Validation failed: ' + validation.errors.join(', '))
+      // Check specifically for duplicate invoice number error
+      const errorMessages = validation.errors || []
+      const hasDuplicateError = errorMessages.some(e => 
+        typeof e === 'string' && (
+          e.toLowerCase().includes('invoice number already exists') ||
+          e.toLowerCase().includes('duplicate invoice number') ||
+          e.includes('DUPLICATE_INVOICE_NUMBER')
+        )
+      )
+      
+      if (hasDuplicateError) {
+        ElMessage.error('This invoice number already exists. Please use a different invoice number.')
+        form.value.invoiceNumber = ''
+        invoiceNumberDuplicate.value = true
+        await nextTick()
+        invoiceNumberRef.value?.focus()
+      } else {
+        // Show other validation errors
+        ElMessage.error('Validation failed: ' + errorMessages.join(', '))
+      }
       return
     }
 
@@ -186,12 +264,70 @@ const handleSubmit = async () => {
     })
 
     const result = await gen.json()
+
+    if (gen.status === 401 || (result?.error?.toLowerCase()?.includes('token'))) {
+      ElMessage.error('Login expired. Please login again.')
+      router.push('/login')
+      return
+    }
+
     if (gen.ok && result.success) {
       ElMessage.success('Invoice created successfully!')
       router.push('/manager/my')
     } else {
-      ElMessage.error('Invoice creation failed: ' + (result.error || 'Unknown error'))
+      // First check if there's a details array with duplicate error
+      const duplicateError = result?.details?.some(d => d.issue === 'DUPLICATE_INVOICE_NUMBER')
+      
+      if (duplicateError) {
+        ElMessage.error('Invoice number already exists. Please use a different invoice number.')
+        form.value.invoiceNumber = ''
+        invoiceNumberDuplicate.value = true
+        await nextTick()
+        invoiceNumberRef.value?.focus()
+      } else if (result?.details?.length > 0) {
+        // Handle other detailed errors
+        ElMessage.error(result.details.map(d => d.description).join(', '))
+      } else if (result.error) {
+        // Parse the error string to check for PayPal API errors
+        const errorStr = typeof result.error === 'string' ? result.error : JSON.stringify(result.error)
+        
+        // Check if the error contains PayPal's duplicate invoice number error
+        if (errorStr.includes('DUPLICATE_INVOICE_NUMBER') || 
+            errorStr.includes('Invoice number is duplicate') ||
+            errorStr.includes('"field":"/detail/invoice_number"') ||
+            errorStr.includes('invoice_number') && errorStr.includes('duplicate')) {
+          ElMessage.error('This invoice number already exists in the system. Please use a different invoice number.')
+          form.value.invoiceNumber = ''
+          invoiceNumberDuplicate.value = true
+          await nextTick()
+          invoiceNumberRef.value?.focus()
+        } else if (errorStr.includes('UNPROCESSABLE_ENTITY')) {
+          // Generic PayPal validation error
+          ElMessage.error('Invoice validation failed. Please check all fields and try again.')
+        } else {
+          // Try to extract a meaningful message from the error
+          try {
+            // If error contains PayPal error structure, try to parse it
+            if (errorStr.includes('"message":')) {
+              const messageMatch = errorStr.match(/"message":\s*"([^"]+)"/)
+              if (messageMatch && messageMatch[1]) {
+                ElMessage.error('Invoice creation failed: ' + messageMatch[1])
+              } else {
+                ElMessage.error('Invoice creation failed. Please check your input and try again.')
+              }
+            } else {
+              ElMessage.error('Invoice creation failed. Please check your input and try again.')
+            }
+          } catch (e) {
+            ElMessage.error('Invoice creation failed. Please check your input and try again.')
+          }
+        }
+      } else {
+        // Fallback error message
+        ElMessage.error('Invoice creation failed: ' + (result.message || 'Unknown error. Please try again.'))
+      }
     }
+    
   } catch (err) {
     ElMessage.error('Network error: ' + err.message)
   }
@@ -203,7 +339,7 @@ const handleSubmit = async () => {
   text-align: center;
   font-size: 24px;
   font-weight: 700;
-  margin: 10px 0 20px; 
+  margin: 10px 0 20px;
   color: #333;
   font-family: "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
 }
@@ -227,5 +363,17 @@ const handleSubmit = async () => {
   height: 100% !important;
   border: none !important;
   box-shadow: none !important;
+}
+
+.invalid-field {
+  border: 1px solid red !important;
+  background-color: #ffecec !important;
+  border-radius: 4px;
+}
+
+.invoice-duplicate {
+  border: 1px solid red !important;
+  background-color: #ffecec !important;
+  border-radius: 4px;
 }
 </style>

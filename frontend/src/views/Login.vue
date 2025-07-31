@@ -20,7 +20,7 @@
         <el-form-item label="Account number(email):" prop="email">
           <el-input
             v-model="form.email"
-            placeholder="Please enter your account number"
+            placeholder="Please enter your email"
           />
         </el-form-item>
 
@@ -57,7 +57,7 @@ const form = ref({
   password: ''
 })
 const rules = {
-  email: [{ required: true, message: 'Please enter account number', trigger: 'blur' }],
+  email: [{ required: true, message: 'Please enter email', trigger: 'blur' }],
   password: [
     { required: true, message: 'Please enter password', trigger: 'blur' },
     {
