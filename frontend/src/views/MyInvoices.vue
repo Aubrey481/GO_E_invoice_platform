@@ -34,13 +34,8 @@
       <el-table-column label="Status" width="200">
         <template #default="scope">
           <span>{{ scope.row.status || 'N/A' }}</span>
-          <el-button 
-            v-if="scope.row.status === 'SENT'" 
-            size="small" 
-            type="success" 
-            @click="markAsPaid(scope.row)"
-            style="margin-left: 10px;"
-          >
+          <el-button v-if="scope.row.status === 'SENT'" size="small" type="success" @click="markAsPaid(scope.row)"
+            style="margin-left: 10px;">
             Mark as Paid
           </el-button>
         </template>
@@ -51,10 +46,12 @@
           <div style="display: flex; gap: 8px;">
             <el-button size="small" @click="viewInvoice(scope.row)" style="width: 80px;">View</el-button>
             <template v-if="scope.row.status === 'DRAFT'">
-              <el-button size="small" type="success" @click="sendInvoice(scope.row)" style="width: 120px;">Send</el-button>
+              <el-button size="small" type="success" @click="sendInvoice(scope.row)"
+                style="width: 120px;">Send</el-button>
             </template>
             <template v-else-if="scope.row.status === 'SENT'">
-              <el-button size="small" type="warning" @click="openReminderDialog(scope.row)" style="width: 120px;">Send Reminder</el-button>
+              <el-button size="small" type="warning" @click="openReminderDialog(scope.row)" style="width: 120px;">Send
+                Reminder</el-button>
             </template>
             <template v-else-if="['PAID', 'MARKED_AS_PAID'].includes(scope.row.status)">
               <el-button size="small" type="primary" @click="download(scope.row, 'pdf')">Download PDF</el-button>
@@ -67,26 +64,14 @@
     </el-table>
 
     <!-- Pagination Component -->
-    <el-pagination
-      v-model:current-page="currentPage"
-      v-model:page-size="pageSize"
-      :page-sizes="[5, 10, 20, 30, 50]"
-      :small="false"
-      :background="true"
-      layout="total, sizes, prev, pager, next, jumper"
-      :total="filteredInvoices.length"
-      @size-change="handleSizeChange"
-      @current-change="handleCurrentChange"
-      class="pagination-container"
-    />
+    <el-pagination v-model:current-page="currentPage" v-model:page-size="pageSize" :page-sizes="[5, 10, 20, 30, 50]"
+      :small="false" :background="true" layout="total, sizes, prev, pager, next, jumper"
+      :total="filteredInvoices.length" @size-change="handleSizeChange" @current-change="handleCurrentChange"
+      class="pagination-container" />
   </div>
-  
+
   <!-- Invoice Preview Dialog -->
-  <el-dialog
-    v-model="previewDialogVisible"
-    title="Invoice Preview"
-    width="600px"
-  >
+  <el-dialog v-model="previewDialogVisible" title="Invoice Preview" width="600px">
     <div v-if="previewData">
       <p><strong>Invoice Number:</strong> {{ previewData.invoice_number }}</p>
       <p><strong>Issue Date:</strong> {{ previewData.issue_date }}</p>
@@ -103,7 +88,9 @@
       <p><strong>Total:</strong> ${{ previewData.total }}</p>
       <p><strong>Notes:</strong> {{ previewData.notes }}</p>
       <p><strong>Terms:</strong> {{ previewData.terms }}</p>
-      <p v-if="previewData.payment_term"><strong>Payment Term:</strong> {{ previewData.payment_term.term_type }} (Due: {{ previewData.payment_term.due_date }})</p>
+      <p v-if="previewData.payment_term"><strong>Payment Term:</strong> {{ previewData.payment_term.term_type }} (Due:
+        {{
+          previewData.payment_term.due_date }})</p>
     </div>
     <template #footer>
       <el-button @click="previewDialogVisible = false">Close</el-button>
@@ -111,21 +98,13 @@
   </el-dialog>
 
   <!-- Send Reminder Dialog -->
-  <el-dialog
-    v-model="reminderDialogVisible"
-    title="Send Payment Reminder"
-    width="700px"
-  >
+  <el-dialog v-model="reminderDialogVisible" title="Send Payment Reminder" width="700px">
     <div v-loading="reminderLoading">
       <el-form :model="reminderForm" label-width="120px">
         <el-form-item label="Send To:">
           <div style="display: flex; align-items: center; width: 100%;">
-            <el-input 
-              v-model="reminderForm.customEmail"
-              placeholder="Enter customer email"
-              style="flex: 1;"
-              clearable
-            />
+            <el-input v-model="reminderForm.customEmail" placeholder="Enter customer email" style="flex: 1;"
+              clearable />
 
             <el-text type="info" style="margin-left: 10px; white-space: nowrap;">
               Default: {{ reminderForm.defaultEmail }}
@@ -135,17 +114,13 @@
             You can modify the email address or keep the default customer email
           </el-text>
         </el-form-item>
-        
+
         <el-form-item label="Subject:">
           <el-input v-model="reminderForm.subject" />
         </el-form-item>
-        
+
         <el-form-item label="Message:">
-          <el-input 
-            v-model="reminderForm.body" 
-            type="textarea" 
-            :rows="12"
-          />
+          <el-input v-model="reminderForm.body" type="textarea" :rows="12" />
         </el-form-item>
       </el-form>
     </div>
@@ -235,7 +210,7 @@ const refreshInvoices = async () => {
 
     if (res.ok) {
       const result = await res.json()
-      
+
       // Use the data returned from refresh endpoint directly
       if (result.pending_invoices && result.history_invoices) {
         const allInvoices = [...result.pending_invoices, ...result.history_invoices]
@@ -244,7 +219,7 @@ const refreshInvoices = async () => {
         // Fallback to fetching invoices if new data structure not available
         await fetchInvoices()
       }
-      
+
       ElMessage.success('Refreshed successfully')
     } else {
       throw new Error('Refresh request failed')
@@ -310,12 +285,22 @@ const sendInvoice = async (invoice) => {
       ElMessage.success('Invoice sent successfully')
       await fetchInvoices()
     } else {
-      throw new Error(result.error || 'Send failed')
+      const issue = result.details?.[0]?.issue
+      const description = result.details?.[0]?.description
+
+      if (issue === 'USER_NOT_FOUND') {
+        ElMessage.error('Send failed: The supplier email of this invoice is not registered with PayPal')
+      } else {
+        ElMessage.error('Send failed: ' + (description || result.message || 'Unknown error'))
+      }
+
+      console.error('Send error details:', result)
     }
   } catch (err) {
-    console.error(err)
-    ElMessage.error('Failed to send invoice: ' + err.message)
+    console.error('Failed to send invoice:', err)
+    ElMessage.error('Failed to send invoice. Please check your network or try again later.')
   }
+
 }
 
 const markAsPaid = async (invoice) => {
@@ -542,16 +527,19 @@ onMounted(fetchInvoices)
 
 /* 增加行间距 */
 .no-border-table :deep(.el-table__row) {
-  height: 70px !important; /* 增加行高 */
+  height: 70px !important;
+  /* 增加行高 */
 }
 
 .no-border-table :deep(.el-table__cell) {
-  padding: 20px 12px !important; /* 增加上下内边距 */
+  padding: 20px 12px !important;
+  /* 增加上下内边距 */
 }
 
 /* 为行添加视觉分隔效果 */
 .no-border-table :deep(.el-table__row:not(:last-child)) {
-  border-bottom: 8px solid transparent !important; /* 使用透明边框创建间距 */
+  border-bottom: 8px solid transparent !important;
+  /* 使用透明边框创建间距 */
 }
 
 /* 确保表格单元格垂直居中 */
