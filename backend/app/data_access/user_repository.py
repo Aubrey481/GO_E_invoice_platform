@@ -23,6 +23,9 @@ class UserRepository:
             db.commit()
             db.refresh(user)
             return user
+        except Exception as e:
+            db.rollback()
+            raise e
         finally:
             db.close()
 
@@ -40,6 +43,9 @@ class UserRepository:
             db.commit()
             db.refresh(merged_user)
             return merged_user
+        except Exception as e:
+            db.rollback()
+            raise e
         finally:
             db.close()
 
@@ -53,6 +59,9 @@ class UserRepository:
                 db.commit()
                 db.refresh(user)
             return user
+        except Exception as e:
+            db.rollback()
+            raise e
         finally:
             db.close()
 

@@ -2,24 +2,7 @@ import pytest
 import json
 import os
 from unittest.mock import patch, Mock
-from flask import Flask
-from app.controller.invoice_controller import invoice_bp
-
-
-@pytest.fixture
-def app():
-    """Create Flask app for testing"""
-    app = Flask(__name__)
-    app.register_blueprint(invoice_bp, url_prefix='/invoice')
-    app.config['TESTING'] = True
-    app.config['SECRET_KEY'] = 'test'  # Enable session support
-    return app
-
-
-@pytest.fixture
-def client(app):
-    """Create test client"""
-    return app.test_client()
+# Note: app and client fixtures are now provided by conftest.py
 
 
 class TestInvoiceController:
@@ -43,7 +26,7 @@ class TestInvoiceController:
         }
     
     @patch('app.controller.invoice_controller.InvoiceService.create_draft_invoice_with_storage')
-    def test_create_draft_invoice_success(self, mock_create_draft, client):
+    def test_create_draft_invoice_success(self, mock_create_draft, client, auth_headers):
         """Test successful draft invoice creation"""
         # Mock service response
         mock_create_draft.return_value = {
@@ -54,13 +37,10 @@ class TestInvoiceController:
             'preview_data': {'invoice_number': 'INV-001'}
         }
         
-        with client.session_transaction() as sess:
-            sess['user_id'] = 1
-        
         response = client.post(
             '/invoice/generate',
             data=json.dumps(self.valid_invoice_data),
-            content_type='application/json'
+            headers=auth_headers
         )
         
         assert response.status_code == 200
@@ -76,18 +56,15 @@ class TestInvoiceController:
         mock_create_draft.assert_called_once()
     
     @patch('app.controller.invoice_controller.InvoiceService.create_draft_invoice_with_storage')
-    def test_create_draft_invoice_service_error(self, mock_create_draft, client):
+    def test_create_draft_invoice_service_error(self, mock_create_draft, client, auth_headers):
         """Test handling of service errors in draft creation"""
         # Mock service raising exception
         mock_create_draft.side_effect = ValueError("API Error")
         
-        with client.session_transaction() as sess:
-            sess['user_id'] = 1
-        
         response = client.post(
             '/invoice/generate',
             data=json.dumps(self.valid_invoice_data),
-            content_type='application/json'
+            headers=auth_headers
         )
         
         assert response.status_code == 400
@@ -337,7 +314,7 @@ class TestInvoiceController:
         assert response.status_code == 500
     
     @patch('app.controller.invoice_controller.InvoiceMessageService')
-    def test_get_pending_invoices_success(self, mock_service_class, client):
+    def test_get_pending_invoices_success(self, mock_service_class, client, auth_headers):
         """Test successful pending invoices retrieval"""
         # Mock service
         mock_service = Mock()
@@ -365,10 +342,7 @@ class TestInvoiceController:
         
         mock_service.get_pending_invoices.return_value = mock_pending_invoices
         
-        with client.session_transaction() as sess:
-            sess['user_id'] = 1
-        
-        response = client.get('/invoice/pending')
+        response = client.get('/invoice/pending', headers=auth_headers)
         
         assert response.status_code == 200
         data = json.loads(response.data)
@@ -381,7 +355,7 @@ class TestInvoiceController:
         mock_service.get_pending_invoices.assert_called_once()
     
     @patch('app.controller.invoice_controller.InvoiceMessageService')
-    def test_get_history_invoices_success(self, mock_service_class, client):
+    def test_get_history_invoices_success(self, mock_service_class, client, auth_headers):
         """Test successful history invoices retrieval"""
         # Mock service
         mock_service = Mock()
@@ -409,10 +383,7 @@ class TestInvoiceController:
         
         mock_service.get_history_invoices.return_value = mock_history_invoices
         
-        with client.session_transaction() as sess:
-            sess['user_id'] = 1
-        
-        response = client.get('/invoice/history')
+        response = client.get('/invoice/history', headers=auth_headers)
         
         assert response.status_code == 200
         data = json.loads(response.data)
@@ -425,7 +396,7 @@ class TestInvoiceController:
         mock_service.get_history_invoices.assert_called_once()
     
     @patch('app.controller.invoice_controller.InvoiceMessageService')
-    def test_update_invoice_status_success(self, mock_service_class, client):
+    def test_update_invoice_status_success(self, mock_service_class, client, auth_headers):
         """Test successful invoice status update"""
         # Mock service
         mock_service = Mock()
@@ -443,13 +414,10 @@ class TestInvoiceController:
         
         mock_service.update_invoice_status.return_value = mock_updated_invoice
         
-        with client.session_transaction() as sess:
-            sess['user_id'] = 1
-        
         response = client.put(
             '/invoice/status/PAY-123456789',
             data=json.dumps({'status': 'SENT'}),
-            content_type='application/json'
+            headers=auth_headers
         )
         
         assert response.status_code == 200
@@ -461,28 +429,24 @@ class TestInvoiceController:
         # Verify service was called
         mock_service.update_invoice_status.assert_called_once_with(1, 'PAY-123456789', 'SENT')
     
-    def test_update_invoice_status_missing_status(self, client):
+    def test_update_invoice_status_missing_status(self, client, auth_headers):
         """Test status update with missing status field"""
-        with client.session_transaction() as sess:
-            sess['user_id'] = 1
         response = client.put(
             '/invoice/status/PAY-123456789',
             data=json.dumps({}),
-            content_type='application/json'
+            headers=auth_headers
         )
         
         assert response.status_code == 400
         data = json.loads(response.data)
         assert 'Status is required' in data['error']
     
-    def test_update_invoice_status_invalid_status(self, client):
+    def test_update_invoice_status_invalid_status(self, client, auth_headers):
         """Test status update with invalid status"""
-        with client.session_transaction() as sess:
-            sess['user_id'] = 1
         response = client.put(
             '/invoice/status/PAY-123456789',
             data=json.dumps({'status': 'INVALID_STATUS'}),
-            content_type='application/json'
+            headers=auth_headers
         )
         
         assert response.status_code == 400
@@ -490,7 +454,7 @@ class TestInvoiceController:
         assert 'Invalid status' in data['error']
     
     @patch('app.controller.invoice_controller.InvoiceMessageService')
-    def test_update_invoice_status_not_found(self, mock_service_class, client):
+    def test_update_invoice_status_not_found(self, mock_service_class, client, auth_headers):
         """Test status update when invoice not found"""
         # Mock service
         mock_service = Mock()
@@ -498,13 +462,10 @@ class TestInvoiceController:
         
         mock_service.update_invoice_status.side_effect = ValueError("Invoice with PayPal ID PAY-123456789 not found")
         
-        with client.session_transaction() as sess:
-            sess['user_id'] = 1
-        
         response = client.put(
             '/invoice/status/PAY-123456789',
             data=json.dumps({'status': 'SENT'}),
-            content_type='application/json'
+            headers=auth_headers
         )
         
         assert response.status_code == 404
@@ -512,7 +473,7 @@ class TestInvoiceController:
         assert 'Invoice with PayPal ID PAY-123456789 not found' in data['error']
     
     @patch('app.controller.invoice_controller.InvoiceMessageService')
-    def test_refresh_invoices_success(self, mock_service_class, client):
+    def test_refresh_invoices_success(self, mock_service_class, client, auth_headers):
         """Test successful invoice refresh"""
         # Mock service response
         mock_service = Mock()
@@ -527,10 +488,7 @@ class TestInvoiceController:
             ]
         }
         
-        with client.session_transaction() as sess:
-            sess['user_id'] = 1
-        
-        response = client.get('/invoice/refresh')
+        response = client.get('/invoice/refresh', headers=auth_headers)
         
         assert response.status_code == 200
         data = json.loads(response.data)
@@ -544,7 +502,7 @@ class TestInvoiceController:
         mock_service.refresh_invoices.assert_called_once()
 
     @patch('app.controller.invoice_controller.InvoiceMessageService')
-    def test_send_invoice_success(self, mock_service_class, client):
+    def test_send_invoice_success(self, mock_service_class, client, auth_headers):
         """Test successful invoice sending"""
         # Mock service response
         mock_service = Mock()
@@ -563,16 +521,13 @@ class TestInvoiceController:
             }
         }
         
-        with client.session_transaction() as sess:
-            sess['user_id'] = 1
-        
         response = client.post(
             '/invoice/send/INV2-TS4S-WZ36-PNQZ-P6HU',
             data=json.dumps({
                 'send_to_recipient': True,
                 'send_to_invoicer': False
             }),
-            content_type='application/json'
+            headers=auth_headers
         )
         
         assert response.status_code == 200
@@ -586,20 +541,17 @@ class TestInvoiceController:
         mock_service.send_invoice.assert_called_once_with(1, 'INV2-TS4S-WZ36-PNQZ-P6HU', True, False)
 
     @patch('app.controller.invoice_controller.InvoiceMessageService')
-    def test_send_invoice_not_found(self, mock_service_class, client):
+    def test_send_invoice_not_found(self, mock_service_class, client, auth_headers):
         """Test sending non-existent invoice"""
         # Mock service raising exception
         mock_service = Mock()
         mock_service_class.return_value = mock_service
         mock_service.send_invoice.side_effect = ValueError("Invoice not found")
         
-        with client.session_transaction() as sess:
-            sess['user_id'] = 1
-        
         response = client.post(
             '/invoice/send/INVALID-ID',
             data=json.dumps({'send_to_recipient': True}),
-            content_type='application/json'
+            headers=auth_headers
         )
         
         assert response.status_code == 404
