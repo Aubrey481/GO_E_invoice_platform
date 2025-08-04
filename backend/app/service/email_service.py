@@ -43,7 +43,11 @@ class EmailService:
         Returns:
             bool: True if email sent successfully, False otherwise
         """
+        import uuid
+        email_id = str(uuid.uuid4())[:8]  # Generate unique ID for tracking
+        
         try:
+            logging.info(f"🔄 [EMAIL-{email_id}] Starting payment confirmation email send")
             # Reload email configuration in case environment variables were loaded after service initialization
             self.setup_email_config()
             
@@ -84,7 +88,7 @@ Thank you for using Go E-invoice
                         server.starttls()
                         server.login(self.email_username, self.email_password)
                         server.send_message(msg)
-                    logging.info(f"📧 PAYMENT CONFIRMATION EMAIL SENT:")
+                    logging.info(f"📧 [EMAIL-{email_id}] PAYMENT CONFIRMATION EMAIL SENT:")
                     logging.info(f"   To: {user_email}")
                     logging.info(f"   Subject: Your invoice has been paid – Confirmation")
                     logging.info(f"   Invoice: {invoice_number}")
@@ -104,7 +108,7 @@ Thank you for using Go E-invoice
                     return False
             else:
                 # Log email content for development/demo purposes
-                logging.info(f"📧 PAYMENT CONFIRMATION EMAIL (DEMO MODE):")
+                logging.info(f"📧 [EMAIL-{email_id}] PAYMENT CONFIRMATION EMAIL (DEMO MODE):")
                 logging.info(f"   To: {user_email}")
                 logging.info(f"   Subject: Your invoice has been paid – Confirmation")
                 logging.info(f"   Invoice: {invoice_number}")
@@ -114,10 +118,11 @@ Thank you for using Go E-invoice
                 logging.info(body)
                 logging.info("-" * 50)
             
+            logging.info(f"✅ [EMAIL-{email_id}] Payment confirmation email completed successfully")
             return True
             
         except Exception as e:
-            logging.error(f"Failed to send payment confirmation email: {e}")
+            logging.error(f"❌ [EMAIL-{email_id}] Failed to send payment confirmation email: {e}")
             return False
     
     def send_test_email(self, user_email: str, test_data: Dict[str, Any]) -> bool:

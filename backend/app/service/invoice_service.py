@@ -34,22 +34,12 @@ class PayPalAPI:
 
         data = {"grant_type": "client_credentials"}
 
-        print("=== Requesting PayPal Access Token ===")
-        print("URL:", f"{cls.BASE_URL}/v1/oauth2/token")
-        print("Method: POST")
-        print("Headers:", headers)
-        print("Request Body:", data)
-
         response = requests.post(
             f"{cls.BASE_URL}/v1/oauth2/token",
             headers=headers,
             data=data
         )
         
-        print("=== PayPal Access Token Response ===")
-        print("Status Code:", response.status_code)
-        print("Response Headers:", dict(response.headers))
-        print("Response Body:", response.text)
         if response.status_code != 200:
             raise Exception("Failed to obtain PayPal access token")
 
@@ -64,11 +54,6 @@ class PayPalAPI:
             "Content-Type": "application/json",
         }
 
-        print("=== Getting Invoice Details from PayPal ===")
-        print("URL:", f"{cls.BASE_URL}/v2/invoicing/invoices/{invoice_id}")
-        print("Method: GET")
-        print("Headers:", headers)
-
         response = requests.get(
             f"{cls.BASE_URL}/v2/invoicing/invoices/{invoice_id}",
             headers=headers
@@ -79,12 +64,6 @@ class PayPalAPI:
         except Exception:
             print("Failed to parse PayPal response JSON.")
             raise
-        
-        print("=== PayPal Get Invoice Details Response ===")
-        print("Status Code:", response.status_code)
-        print("Response Headers:", dict(response.headers))
-        print("Response Body (JSON):")
-        print(json.dumps(response_data, indent=2))
 
         if response.status_code != 200:
             raise Exception(f"Failed to get invoice details: {response.status_code} - {response.text}")
@@ -141,13 +120,6 @@ class PayPalAPI:
             "send_to_invoicer": send_to_invoicer
         }
 
-        print(f"=== Sending Invoice {invoice_id} to Recipients ===")
-        print("URL:", f"{cls.BASE_URL}/v2/invoicing/invoices/{invoice_id}/send")
-        print("Method: POST")
-        print("Headers:", headers)
-        print("Request Body (JSON):")
-        print(json.dumps(payload, indent=2))
-
         response = requests.post(
             f"{cls.BASE_URL}/v2/invoicing/invoices/{invoice_id}/send",
             headers=headers,
@@ -159,15 +131,20 @@ class PayPalAPI:
         except Exception:
             print("Failed to parse PayPal response JSON.")
             raise
-        
-        print("=== PayPal Send Invoice Response ===")
-        print("Status Code:", response.status_code)
-        print("Response Headers:", dict(response.headers))
-        print("Response Body (JSON):")
-        print(json.dumps(response_data, indent=2))
 
         if response.status_code not in [200, 202]:
-            raise Exception(f"Failed to send invoice: {response.status_code} - {response.text}")
+            error_msg = f"PayPal API error: {response.status_code}"
+            if response_data:
+                if 'details' in response_data and response_data['details']:
+                    detail = response_data['details'][0]
+                    error_msg += f" - {detail.get('issue', 'Unknown issue')}: {detail.get('description', 'No description')}"
+                elif 'message' in response_data:
+                    error_msg += f" - {response_data['message']}"
+                else:
+                    error_msg += f" - {response.text}"
+            else:
+                error_msg += f" - {response.text}"
+            raise Exception(error_msg)
 
         return {
             "success": True,
@@ -206,13 +183,6 @@ class InvoiceService:
 
         payload = cls._to_paypal_invoice_payload(invoice)
 
-        print("=== Sending Invoice Creation Request to PayPal ===")
-        print("URL:", f"{PayPalAPI.BASE_URL}/v2/invoicing/invoices")
-        print("Method: POST")
-        print("Headers:", headers)
-        print("Request Body (JSON):")
-        print(json.dumps(payload, indent=2))
-
         response = requests.post(
             f"{PayPalAPI.BASE_URL}/v2/invoicing/invoices",
             headers=headers,
@@ -224,12 +194,6 @@ class InvoiceService:
         except Exception:
             print("Failed to parse PayPal response JSON.")
             raise
-        
-        print("=== PayPal API Response ===")
-        print("Status Code:", response.status_code)
-        print("Response Headers:", dict(response.headers))
-        print("Response Body (JSON):")
-        print(json.dumps(response_data, indent=2))
 
         if response.status_code != 201:
             raise Exception(f"PayPal invoice creation failed: {response.status_code} - {response.text}")
@@ -244,11 +208,6 @@ class InvoiceService:
         time.sleep(1)
 
         # Get invoice details to include PayPal view link
-        print("=== Getting Invoice Details for View URL ===")
-        print("URL:", f"{PayPalAPI.BASE_URL}/v2/invoicing/invoices/{invoice_id}")
-        print("Method: GET")
-        print("Headers:", headers)
-        
         invoice_details_response = requests.get(
             f"{PayPalAPI.BASE_URL}/v2/invoicing/invoices/{invoice_id}",
             headers=headers
@@ -260,11 +219,6 @@ class InvoiceService:
             print("Failed to retrieve invoice details for view URL.")
             view_url = None
         else:
-            print("=== PayPal Invoice Details Response ===")
-            print("Status Code:", invoice_details_response.status_code)
-            print("Response Headers:", dict(invoice_details_response.headers))
-            print("Response Body (JSON):")
-            print(json.dumps(invoice_details, indent=2))
             view_url = invoice_details.get("detail", {}).get("metadata", {}).get("invoicer_view_url")
 
         # Generate content based on format type
@@ -279,17 +233,6 @@ class InvoiceService:
     @classmethod
     def _generate_pdf_invoice(cls, invoice: Invoice, invoice_id: str, view_url: str | None) -> bytes:
         """Generate PDF invoice using reportlab"""
-        print("[InvoiceService] Generating PDF with invoice data:")
-        print(f"  Invoice Number: {invoice.invoice_number}")
-        print(f"  Issue Date: {invoice.issue_date}")
-        print(f"  Supplier: {invoice.supplier.given_name} {invoice.supplier.surname}, Email: {invoice.supplier.email}, ABN: {invoice.supplier.abn}, Contact: {invoice.supplier.contact_info}")
-        print(f"  Customer: {invoice.customer.given_name} {invoice.customer.surname}, Email: {invoice.customer.email}, ABN: {invoice.customer.abn}, Contact: {invoice.customer.contact_info}")
-        print(f"  Items:")
-        for item in invoice.items:
-            print(f"    - {item.name}: Qty={item.quantity}, UnitCost={item.unit_cost}, Total={item.total_cost}, Desc={item.description}")
-        print(f"  Subtotal: {invoice.subtotal}")
-        print(f"  Tax %: {invoice.tax_percentage}")
-        print(f"  Total: {invoice.total_amount}")
         buffer = BytesIO()
         doc = SimpleDocTemplate(buffer, pagesize=A4)
         story = []
@@ -652,13 +595,6 @@ class InvoiceService:
 
         payload = cls._to_paypal_invoice_payload(invoice)
 
-        print("=== Sending Draft Invoice Creation Request to PayPal ===")
-        print("URL:", f"{PayPalAPI.BASE_URL}/v2/invoicing/invoices")
-        print("Method: POST")
-        print("Headers:", headers)
-        print("Request Body (JSON):")
-        print(json.dumps(payload, indent=2))
-
         response = requests.post(
             f"{PayPalAPI.BASE_URL}/v2/invoicing/invoices",
             headers=headers,
@@ -670,18 +606,11 @@ class InvoiceService:
         except Exception:
             print("Failed to parse PayPal response JSON.")
             raise
-        
-        print("=== PayPal API Response ===")
-        print("Status Code:", response.status_code)
-        print("Response Headers:", dict(response.headers))
-        print("Response Body (JSON):")
-        print(json.dumps(response_data, indent=2))
 
         if response.status_code != 201:
             raise Exception(f"PayPal invoice creation failed: {response.status_code} - {response.text}")
        
         invoice_id = response_data.get("id")
-        print("id", invoice_id)
         if not invoice_id:
             raise Exception(f"Missing 'id' in response: {response_data}")
 
@@ -798,7 +727,9 @@ class InvoiceService:
             }
             
         except Exception as e:
-            raise ValueError(f"Failed to send invoice: {str(e)}")
+            error_msg = str(e)
+            print(f"InvoiceService.send_invoice error: {error_msg}")
+            raise ValueError(f"Failed to send invoice: {error_msg}")
     
     # @classmethod
     # def _build_headers(cls, format_type: str) -> Dict[str, str]:

@@ -10,8 +10,23 @@ from app.data_access.user_repository import UserRepository
 
 class AutoRefreshService:
     """Service for automatic invoice refresh and email notifications"""
+    _instance = None
+    _lock = threading.Lock()
+    
+    def __new__(cls):
+        if cls._instance is None:
+            with cls._lock:
+                if cls._instance is None:
+                    cls._instance = super(AutoRefreshService, cls).__new__(cls)
+        return cls._instance
     
     def __init__(self):
+        # Only initialize once
+        if hasattr(self, 'initialized'):
+            return
+            
+        import uuid
+        self.service_id = str(uuid.uuid4())[:8]  # Generate unique ID for this service instance
         self.is_running = False
         self.refresh_thread = None
         self.refresh_interval = 300  # 5 minutes in seconds
@@ -19,6 +34,8 @@ class AutoRefreshService:
         self.refresh_count = 0
         self.notifications_sent = 0
         self.setup_logging()
+        self.initialized = True
+        logging.info(f"🔄 [SERVICE-{self.service_id}] Auto-refresh service initialized (SINGLETON)")
         
     def setup_logging(self):
         """Setup logging for auto-refresh service"""
@@ -34,6 +51,7 @@ class AutoRefreshService:
     def start_auto_refresh(self) -> Dict[str, Any]:
         """Start the automatic refresh process"""
         if self.is_running:
+            logging.warning(f"⚠️ [SERVICE-{self.service_id}] Auto-refresh already running, ignoring start request")
             return {
                 "success": False, 
                 "message": "Auto-refresh is already running", 
@@ -44,7 +62,7 @@ class AutoRefreshService:
         self.refresh_thread = threading.Thread(target=self._refresh_loop, daemon=True)
         self.refresh_thread.start()
         
-        logging.info(f"🔄 Auto-refresh started with {self.refresh_interval}s interval")
+        logging.info(f"🔄 [SERVICE-{self.service_id}] Auto-refresh started with {self.refresh_interval}s interval")
         return {
             "success": True, 
             "message": f"Auto-refresh started with {self.refresh_interval}s interval", 
@@ -65,7 +83,7 @@ class AutoRefreshService:
         if self.refresh_thread:
             self.refresh_thread.join(timeout=5)
         
-        logging.info("🛑 Auto-refresh stopped")
+        logging.info(f"🛑 [SERVICE-{self.service_id}] Auto-refresh stopped")
         return {
             "success": True, 
             "message": "Auto-refresh stopped", 
@@ -103,10 +121,6 @@ class AutoRefreshService:
                     notifications_sent = self._check_and_send_notifications(user, refresh_result, db)
                     total_notifications += notifications_sent
                     
-                    # Also check for paid invoices that haven't had notifications sent yet
-                    additional_notifications = self._check_paid_invoices_for_notifications(user, db)
-                    total_notifications += additional_notifications
-                    
                 except Exception as e:
                     logging.error(f"Error refreshing invoices for user {user.id}: {e}")
             
@@ -115,9 +129,9 @@ class AutoRefreshService:
             self.last_refresh_time = datetime.now()
             
             if total_updated > 0 or total_notifications > 0:
-                logging.info(f"✅ Auto-refresh cycle #{self.refresh_count}: Updated {total_updated} invoices, sent {total_notifications} notifications")
+                logging.info(f"✅ [SERVICE-{self.service_id}] Auto-refresh cycle #{self.refresh_count}: Updated {total_updated} invoices, sent {total_notifications} notifications")
             else:
-                logging.info(f"⏰ Auto-refresh cycle #{self.refresh_count}: No updates found")
+                logging.info(f"⏰ [SERVICE-{self.service_id}] Auto-refresh cycle #{self.refresh_count}: No updates found")
                 
         except Exception as e:
             logging.error(f"Error in auto-refresh: {e}")
@@ -143,13 +157,19 @@ class AutoRefreshService:
                 }
                 
                 # Send payment confirmation email
+                logging.info(f"🔄 Attempting to send payment notification for invoice {invoice.get('invoice_number')} to {notification_email}")
                 if email_service.send_payment_confirmation_email(
                     user_name=user.username,
                     user_email=notification_email,
                     invoice_data=invoice_data
                 ):
+                    # Mark this invoice as having notification sent
+                    invoice_service = InvoiceMessageService(db)
+                    invoice_service.mark_payment_notification_sent(invoice.get('id'))
                     notifications_sent += 1
                     logging.info(f"📧 Payment notification sent to {notification_email} for invoice {invoice.get('invoice_number')}")
+                else:
+                    logging.error(f"❌ Failed to send payment notification for invoice {invoice.get('invoice_number')}")
         
         return notifications_sent
     

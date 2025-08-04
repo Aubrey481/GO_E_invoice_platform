@@ -131,10 +131,10 @@ const getAuthHeaders = () => {
   }
 }
 
-const fetchSendHistory = async () => {
+const loadHistoryData = async () => {
   loading.value = true
   try {
-    // 获取所有已发送和已完成的发票（包括 SENT, PAID, MARKED_AS_PAID）
+    // Load data without refreshing PayPal status (just fetch from database)
     const [pendingRes, historyRes] = await Promise.all([
       fetch('http://localhost:5020/invoice/pending', {
         method: 'GET',
@@ -152,13 +152,12 @@ const fetchSendHistory = async () => {
     const historyData = await historyRes.json()
 
     if (pendingRes.ok && historyRes.ok) {
-      // 合并数据并过滤出已发送和已完成的发票
       const allInvoices = [
         ...(pendingData.data || []), 
         ...(historyData.data || [])
       ]
       
-      // 只显示已支付或标记为已支付的发票
+      // Filter to show only paid or marked as paid invoices
       invoices.value = allInvoices.filter(invoice =>
         ['PAID', 'MARKED_AS_PAID'].includes(invoice.status)
       )
@@ -168,6 +167,44 @@ const fetchSendHistory = async () => {
   } catch (err) {
     console.error(err)
     ElMessage.error('Failed to load send history: ' + err.message)
+  } finally {
+    loading.value = false
+  }
+}
+
+const fetchSendHistory = async () => {
+  loading.value = true
+  try {
+    // Use the same refresh endpoint as MyInvoices for consistency and speed
+    const res = await fetch('http://localhost:5020/invoice/refresh', {
+      method: 'GET',
+      headers: getAuthHeaders(),
+      credentials: 'include'
+    })
+
+    if (res.ok) {
+      const result = await res.json()
+      
+      // Use the data returned from refresh endpoint directly
+      if (result.pending_invoices && result.history_invoices) {
+        const allInvoices = [...result.pending_invoices, ...result.history_invoices]
+        
+        // Filter to show only paid or marked as paid invoices
+        invoices.value = allInvoices.filter(invoice =>
+          ['PAID', 'MARKED_AS_PAID'].includes(invoice.status)
+        )
+      } else {
+        // Fallback to fetching invoices if new data structure not available
+        await loadHistoryData()
+      }
+
+      ElMessage.success('Refreshed successfully')
+    } else {
+      throw new Error('Refresh request failed')
+    }
+  } catch (err) {
+    console.error(err)
+    ElMessage.error('Failed to refresh send history: ' + err.message)
   } finally {
     loading.value = false
   }
@@ -316,7 +353,7 @@ watch(searchKeyword, () => {
   currentPage.value = 1
 })
 
-onMounted(fetchSendHistory)
+onMounted(loadHistoryData)
 </script>
 
 <style scoped>

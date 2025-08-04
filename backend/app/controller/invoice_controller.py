@@ -271,9 +271,13 @@ def send_invoice(paypal_invoice_id):
             'data': send_result
         })
     except ValueError as e:
-        return jsonify({'error': str(e)}), 404
+        error_msg = str(e)
+        print(f"Send invoice ValueError: {error_msg}")
+        return jsonify({'error': error_msg}), 404
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        error_msg = str(e)
+        print(f"Send invoice Exception: {error_msg}")
+        return jsonify({'error': error_msg}), 500
     finally:
         db.close()
 
