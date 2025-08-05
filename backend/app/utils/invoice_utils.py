@@ -1,35 +1,14 @@
+import re
 from typing import Dict
 from decimal import Decimal
 from app.models.invoice_model import Invoice, InvoiceItem, InvoiceParty, PaymentTerm
 
-
-# def format_party_address(party: InvoiceParty) -> str:
-#     """Format party information for invoice display"""
-#     parts = []
-
-#     full_name = f"{party.given_name} {party.surname}".strip()
-#     if full_name:
-#         parts.append(full_name)
-
-#     if party.abn:
-#         parts.append(f"ABN: {party.abn}")
-
-#     if party.contact_info:
-#         parts.append(f"Contact: {party.contact_info}")
-
-#     if party.address:
-#         addr = party.address
-#         address_lines = [
-#             addr.address_line_1,
-#             addr.address_line_2,
-#             f"{addr.admin_area_2}, {addr.admin_area_1} {addr.postal_code}",
-#             addr.country_code
-#         ]
-#         parts.append('\n'.join(filter(None, address_lines)))
-
-#     return '\n'.join(parts) if parts else full_name
-
-
+def is_valid_email(email):
+    """Validate email format"""
+    if not email:
+        return False
+    pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
+    return re.match(pattern, email) is not None
 
 def create_invoice_from_form_data(form_data: Dict) -> Invoice:
     print("[DEBUG] create_invoice_from_form_data received:", form_data)
@@ -37,48 +16,103 @@ def create_invoice_from_form_data(form_data: Dict) -> Invoice:
     def get_non_empty(val):
         return val if val and str(val).strip() else None
 
+    # Check invoice number first - handle None and empty string cases
+    invoice_number = form_data.get('invoiceNumber')
+    if not invoice_number or not str(invoice_number).strip():
+        raise ValueError('Invoice number cannot be empty.')
+    
     supplier_given_name = get_non_empty(form_data.get('supplierGivenName'))
     supplier_surname = get_non_empty(form_data.get('supplierSurname'))
     customer_given_name = get_non_empty(form_data.get('customerGivenName'))
     customer_surname = get_non_empty(form_data.get('customerSurname'))
+    supplier_email = get_non_empty(form_data.get('supplierEmail') or form_data.get('contactInfo'))
+    customer_email = get_non_empty(form_data.get('customerEmail') or form_data.get('customerContact'))
 
     # Raise error if any required name is missing
     if not supplier_given_name or not supplier_surname:
         raise ValueError('Supplier given name and surname are required and cannot be empty.')
     if not customer_given_name or not customer_surname:
         raise ValueError('Customer given name and surname are required and cannot be empty.')
+    
+    # Validate email formats
+    if supplier_email and not is_valid_email(supplier_email):
+        raise ValueError('Supplier email format is invalid.')
+    if customer_email and not is_valid_email(customer_email):
+        raise ValueError('Customer email format is invalid.')
+    
+    # Check if at least one email is provided
+    if not supplier_email:
+        raise ValueError('Supplier email is required.')
+    if not customer_email:
+        raise ValueError('Customer email is required.')
 
     supplier = InvoiceParty(
         given_name=supplier_given_name,
         surname=supplier_surname,
         contact_info=form_data.get('contactInfo'),
         abn=form_data.get('abn'),
-        email=form_data.get('supplierEmail') or form_data.get('contactInfo'),
+        email=supplier_email,
     )
     customer = InvoiceParty(
         given_name=customer_given_name,
         surname=customer_surname,
         contact_info=form_data.get('customerContact'),
         abn=None,
-        email=form_data.get('customerEmail') or form_data.get('customerContact'),
+        email=customer_email,
     )
 
     # Support multiple items if present
     items = []
     if 'items' in form_data and isinstance(form_data['items'], list) and form_data['items']:
         for item_data in form_data['items']:
+            item_name = item_data.get('name') or item_data.get('description', '')
+            if not item_name or not item_name.strip():
+                raise ValueError('Item description is required.')
+            
+            try:
+                quantity = int(item_data.get('quantity', 1))
+                if quantity <= 0:
+                    raise ValueError('Item quantity must be greater than 0.')
+            except (ValueError, TypeError):
+                raise ValueError('Item quantity must be a valid number.')
+            
+            try:
+                unit_cost = Decimal(str(item_data.get('unit_cost', item_data.get('unitPrice', '0'))))
+                if unit_cost <= 0:
+                    raise ValueError('Item unit price must be greater than 0.')
+            except (ValueError, TypeError):
+                raise ValueError('Item unit price must be a valid number.')
+            
             items.append(InvoiceItem(
-                name=item_data.get('name') or item_data.get('description', ''),
-                quantity=int(item_data.get('quantity', 1)),
-                unit_cost=Decimal(str(item_data.get('unit_cost', item_data.get('unitPrice', '0')))),
+                name=item_name,
+                quantity=quantity,
+                unit_cost=unit_cost,
                 description=item_data.get('description', '')
             ))
     else:
         # Fallback to single item from flat form data
+        item_name = form_data.get('description', '')
+        if not item_name or not item_name.strip():
+            raise ValueError('Item description is required.')
+        
+        try:
+            quantity = int(form_data.get('quantity', 1))
+            if quantity <= 0:
+                raise ValueError('Item quantity must be greater than 0.')
+        except (ValueError, TypeError):
+            raise ValueError('Item quantity must be a valid number.')
+        
+        try:
+            unit_cost = Decimal(str(form_data.get('unitPrice', '0')))
+            if unit_cost <= 0:
+                raise ValueError('Item unit price must be greater than 0.')
+        except (ValueError, TypeError):
+            raise ValueError('Item unit price must be a valid number.')
+        
         items.append(InvoiceItem(
-            name=form_data.get('description', ''),
-            quantity=int(form_data.get('quantity', 1)),
-            unit_cost=Decimal(str(form_data.get('unitPrice', '0'))),
+            name=item_name,
+            quantity=quantity,
+            unit_cost=unit_cost,
             description=form_data.get('description', '')
         ))
 
@@ -87,8 +121,15 @@ def create_invoice_from_form_data(form_data: Dict) -> Invoice:
     if form_data.get('gst'):
         try:
             tax_percentage = Decimal(str(form_data.get('gst')))
+            if tax_percentage < 0:
+                raise ValueError('Tax percentage cannot be negative.')
         except (ValueError, TypeError):
-            tax_percentage = None
+            raise ValueError('Tax percentage must be a valid number.')
+
+    # Validate invoice date
+    issue_date = form_data.get('issueDate', '')
+    if not issue_date or not issue_date.strip():
+        raise ValueError('Invoice date is required.')
     
     payment_term = None
     term_type = form_data.get('termType')
@@ -99,8 +140,8 @@ def create_invoice_from_form_data(form_data: Dict) -> Invoice:
         )
 
     return Invoice(
-        invoice_number=form_data.get('invoiceNumber', ''),
-        issue_date=form_data.get('issueDate', ''),
+        invoice_number=invoice_number,
+        issue_date=issue_date,
         supplier=supplier,
         customer=customer,
         items=items,

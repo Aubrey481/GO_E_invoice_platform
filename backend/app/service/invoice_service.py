@@ -13,6 +13,9 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.lib import colors
 from io import BytesIO
+import logging
+from typing import Dict, Any
+from decimal import Decimal
 
 class PayPalAPI:
     BASE_URL = "https://api-m.sandbox.paypal.com"  # use live URL in production
@@ -496,6 +499,35 @@ class InvoiceService:
         return xml_content.encode('utf-8')
     @classmethod
     def _to_paypal_invoice_payload(cls, invoice: Invoice) -> Dict:
+        # Validate required fields before creating payload
+        if not invoice.supplier.given_name or not invoice.supplier.surname:
+            raise ValueError("Supplier name is required")
+        if not invoice.customer.given_name or not invoice.customer.surname:
+            raise ValueError("Customer name is required")
+        if not invoice.supplier.email:
+            raise ValueError("Supplier email is required")
+        if not invoice.customer.email:
+            raise ValueError("Customer email is required")
+        if not invoice.items:
+            raise ValueError("At least one item is required")
+        
+        # Validate item data
+        for i, item in enumerate(invoice.items):
+            if not item.name or not item.name.strip():
+                raise ValueError(f"Item {i+1} name is required")
+            if item.quantity <= 0:
+                raise ValueError(f"Item {i+1} quantity must be greater than 0")
+            if item.unit_cost <= 0:
+                raise ValueError(f"Item {i+1} unit cost must be greater than 0")
+        
+        # Validate invoice number
+        if not invoice.invoice_number or not invoice.invoice_number.strip():
+            raise ValueError("Invoice number is required")
+        
+        # Validate invoice date
+        if not invoice.issue_date or not invoice.issue_date.strip():
+            raise ValueError("Invoice date is required")
+        
         return {
             "detail": {
                 "invoice_number": invoice.invoice_number,
@@ -510,35 +542,19 @@ class InvoiceService:
             },
             "invoicer": {
                 "name": {
-                    "given_name": invoice.supplier.given_name or "aa",
-                    "surname": invoice.supplier.surname or "bb"
+                    "given_name": invoice.supplier.given_name,
+                    "surname": invoice.supplier.surname
                 },
-                # "address": {
-                #     "address_line_1": invoice.supplier.address.address_line_1,
-                #     "address_line_2": invoice.supplier.address.address_line_2,
-                #     "admin_area_2": invoice.supplier.address.admin_area_2,
-                #     "admin_area_1": invoice.supplier.address.admin_area_1,
-                #     "postal_code": invoice.supplier.address.postal_code,
-                #     "country_code": invoice.supplier.address.country_code
-                # } if invoice.supplier.address else None,
-                "email_address": invoice.supplier.email or "test@163.com"
+                "email_address": invoice.supplier.email
             },
             "primary_recipients": [
                 {
                     "billing_info": {
                         "name": {
-                            "given_name": invoice.customer.given_name or "aa",
-                            "surname": invoice.customer.surname or "bb"
+                            "given_name": invoice.customer.given_name,
+                            "surname": invoice.customer.surname
                         },
-                    #     "address": {
-                    #     "address_line_1": invoice.customer.address.address_line_1,
-                    #     "address_line_2": invoice.customer.address.address_line_2,
-                    #     "admin_area_2": invoice.customer.address.admin_area_2,
-                    #     "admin_area_1": invoice.customer.address.admin_area_1,
-                    #     "postal_code": invoice.customer.address.postal_code,
-                    #     "country_code": invoice.customer.address.country_code
-                    # } if invoice.customer.address else None,
-                        "email_address": invoice.customer.email or "test@163.com"
+                        "email_address": invoice.customer.email
                     }
                 }
             ],
@@ -559,8 +575,6 @@ class InvoiceService:
                 } for item in invoice.items
             ]
         }
-
-
 
     @classmethod
     def create_draft_invoice(cls, form_data: Dict) -> Dict:
@@ -584,6 +598,73 @@ class InvoiceService:
             raise ValueError(f"Invalid invoice data: {str(e)}")
 
     @classmethod
+    def _parse_paypal_error(cls, response, response_data):
+        """Parse PayPal API error response and extract specific field-level details"""
+        error_msg = f"PayPal API error: {response.status_code}"
+        
+        if response_data:
+            # Check for detailed error information
+            if 'details' in response_data and response_data['details']:
+                specific_errors = []
+                for detail in response_data['details']:
+                    field = detail.get('field', 'Unknown field')
+                    issue = detail.get('issue', 'Unknown issue')
+                    description = detail.get('description', 'No description')
+                    
+                    # Map PayPal field paths to user-friendly field names
+                    field_mapping = {
+                        '/detail/invoice_number': 'Invoice Number',
+                        '/invoicer/email_address': 'Supplier Email',
+                        '/invoicer/name/given_name': 'Supplier First Name',
+                        '/invoicer/name/surname': 'Supplier Last Name',
+                        '/primary_recipients/0/billing_info/email_address': 'Customer Email',
+                        '/primary_recipients/0/billing_info/name/given_name': 'Customer First Name',
+                        '/primary_recipients/0/billing_info/name/surname': 'Customer Last Name',
+                        '/detail/currency_code': 'Currency',
+                        '/detail/invoice_date': 'Invoice Date',
+                        '/items/0/name': 'Item Description',
+                        '/items/0/quantity': 'Item Quantity',
+                        '/items/0/unit_amount/value': 'Item Unit Price',
+                        '/items/0/unit_amount/currency_code': 'Item Currency'
+                    }
+                    
+                    # Get user-friendly field name
+                    friendly_field = field_mapping.get(field, field.replace('/', ' ').title())
+                    
+                    # Map common PayPal issues to user-friendly messages
+                    if issue == 'INVALID_EMAIL_ADDRESS':
+                        specific_errors.append(f"Invalid email format in {friendly_field}")
+                    elif issue == 'MISSING_REQUIRED_PARAMETER':
+                        specific_errors.append(f"Missing required field: {friendly_field}")
+                    elif issue == 'INVALID_STRING_LENGTH':
+                        specific_errors.append(f"Invalid length for {friendly_field}")
+                    elif issue == 'INVALID_STRING_FORMAT':
+                        specific_errors.append(f"Invalid format for {friendly_field}")
+                    elif issue == 'INVALID_NUMBER_FORMAT':
+                        specific_errors.append(f"Invalid number format for {friendly_field}")
+                    elif issue == 'DUPLICATE_INVOICE_NUMBER':
+                        specific_errors.append("Invoice number already exists")
+                    elif issue == 'INVALID_CURRENCY_CODE':
+                        specific_errors.append(f"Invalid currency code in {friendly_field}")
+                    elif issue == 'UNSUPPORTED_CURRENCY':
+                        specific_errors.append(f"Unsupported currency in {friendly_field}")
+                    else:
+                        specific_errors.append(f"{friendly_field}: {description}")
+                
+                if specific_errors:
+                    error_msg += " - " + "; ".join(specific_errors)
+                else:
+                    error_msg += f" - {response.text}"
+            elif 'message' in response_data:
+                error_msg += f" - {response_data['message']}"
+            else:
+                error_msg += f" - {response.text}"
+        else:
+            error_msg += f" - {response.text}"
+        
+        return error_msg
+
+    @classmethod
     def _create_paypal_draft(cls, invoice: Invoice) -> Dict:
         """Create a draft invoice in PayPal and return invoice details"""
         access_token = PayPalAPI.get_access_token()
@@ -594,6 +675,10 @@ class InvoiceService:
         }
 
         payload = cls._to_paypal_invoice_payload(invoice)
+        
+        # Debug: Print the payload being sent
+        print("=== PayPal Invoice Creation Payload ===")
+        print(json.dumps(payload, indent=2))
 
         response = requests.post(
             f"{PayPalAPI.BASE_URL}/v2/invoicing/invoices",
@@ -608,7 +693,8 @@ class InvoiceService:
             raise
 
         if response.status_code != 201:
-            raise Exception(f"PayPal invoice creation failed: {response.status_code} - {response.text}")
+            error_msg = cls._parse_paypal_error(response, response_data)
+            raise Exception(error_msg)
        
         invoice_id = response_data.get("id")
         if not invoice_id:
@@ -619,7 +705,7 @@ class InvoiceService:
 
         return {
             "invoice_id": invoice_id,
-            "status": actual_status.lower(),  # Use actual PayPal status
+            "status": actual_status.lower(),
             "invoice_data": invoice.model_dump()
         }
 

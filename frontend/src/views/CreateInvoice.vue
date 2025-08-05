@@ -176,16 +176,42 @@ const getFieldTitle = (key) => {
 }
 
 const validateForm = () => {
-  showValidation.value = true
-  for (const key of requiredFields) {
-    const value = form.value[key]
-    if (!value || value.toString().trim() === '') {
-      const fieldLabel = leftFields[key] || key
-      ElMessage.error(`${fieldLabel} cannot be empty`)
-      return false
-    }
+  const errors = []
+  
+  // Check invoice number first
+  if (!form.value.invoiceNumber?.trim()) {
+    errors.push('Invoice number cannot be empty.')
   }
-  return true
+  
+  if (!form.value.supplierGivenName?.trim()) {
+    errors.push('Supplier first name is required')
+  }
+  if (!form.value.supplierSurname?.trim()) {
+    errors.push('Supplier last name is required')
+  }
+  if (!form.value.customerGivenName?.trim()) {
+    errors.push('Customer first name is required')
+  }
+  if (!form.value.customerSurname?.trim()) {
+    errors.push('Customer last name is required')
+  }
+  if (!form.value.supplierEmail?.trim()) {
+    errors.push('Supplier email is required')
+  }
+  if (!form.value.customerEmail?.trim()) {
+    errors.push('Customer email is required')
+  }
+  if (!form.value.description?.trim()) {
+    errors.push('Item description is required')
+  }
+  if (!form.value.quantity || form.value.quantity <= 0) {
+    errors.push('Quantity must be greater than 0')
+  }
+  if (!form.value.unitPrice || form.value.unitPrice <= 0) {
+    errors.push('Unit price must be greater than 0')
+  }
+  
+  return errors
 }
 
 watch([() => form.value.quantity, () => form.value.unitPrice], () => {
@@ -216,7 +242,11 @@ const handleBack = () => {
 }
 
 const handleSubmit = async () => {
-  if (!validateForm()) return
+  const errors = validateForm()
+  if (errors.length > 0) {
+    ElMessage.error(errors[0]) // Show first error
+    return
+  }
 
   invoiceNumberDuplicate.value = false
 
@@ -301,25 +331,41 @@ const handleSubmit = async () => {
           invoiceNumberDuplicate.value = true
           await nextTick()
           invoiceNumberRef.value?.focus()
-        } else if (errorStr.includes('UNPROCESSABLE_ENTITY')) {
-          // Generic PayPal validation error
-          ElMessage.error('Invoice validation failed. Please check all fields and try again.')
         } else {
-          // Try to extract a meaningful message from the error
-          try {
-            // If error contains PayPal error structure, try to parse it
-            if (errorStr.includes('"message":')) {
-              const messageMatch = errorStr.match(/"message":\s*"([^"]+)"/)
-              if (messageMatch && messageMatch[1]) {
-                ElMessage.error('Invoice creation failed: ' + messageMatch[1])
+          // Check for specific field-level errors
+          if (errorStr.includes('Invoice Number') || errorStr.includes('invoice number')) {
+            ElMessage.error('Invoice number is required. Please enter a valid invoice number.')
+          } else if (errorStr.includes('Supplier Email') || errorStr.includes('INVALID_EMAIL_ADDRESS')) {
+            ElMessage.error('Invalid supplier email format. Please check the email address.')
+          } else if (errorStr.includes('Customer Email') || errorStr.includes('INVALID_EMAIL_ADDRESS')) {
+            ElMessage.error('Invalid customer email format. Please check the email address.')
+          } else if (errorStr.includes('Supplier First Name') || errorStr.includes('Supplier Last Name')) {
+            ElMessage.error('Supplier name is required. Please fill in both first and last name.')
+          } else if (errorStr.includes('Customer First Name') || errorStr.includes('Customer Last Name')) {
+            ElMessage.error('Customer name is required. Please fill in both first and last name.')
+          } else if (errorStr.includes('Item Description') || errorStr.includes('Item Quantity') || errorStr.includes('Item Unit Price')) {
+            ElMessage.error('Item information is incomplete. Please check description, quantity, and unit price.')
+          } else if (errorStr.includes('Invoice Date')) {
+            ElMessage.error('Invoice date is required. Please select a valid date.')
+          } else if (errorStr.includes('Currency')) {
+            ElMessage.error('Invalid currency code. Please check the currency setting.')
+          } else {
+            // Try to extract a meaningful message from the error
+            try {
+              // If error contains PayPal error structure, try to parse it
+              if (errorStr.includes('"message":')) {
+                const messageMatch = errorStr.match(/"message":\s*"([^"]+)"/)
+                if (messageMatch && messageMatch[1]) {
+                  ElMessage.error('Invoice creation failed: ' + messageMatch[1])
+                } else {
+                  ElMessage.error('Invoice creation failed. Please check your input and try again.')
+                }
               } else {
                 ElMessage.error('Invoice creation failed. Please check your input and try again.')
               }
-            } else {
+            } catch (e) {
               ElMessage.error('Invoice creation failed. Please check your input and try again.')
             }
-          } catch (e) {
-            ElMessage.error('Invoice creation failed. Please check your input and try again.')
           }
         }
       } else {
