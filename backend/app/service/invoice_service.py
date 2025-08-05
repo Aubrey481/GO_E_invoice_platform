@@ -751,7 +751,8 @@ class InvoiceService:
             }
             
         except Exception as e:
-            raise ValueError(f"Failed to create draft invoice: {str(e)}")
+            # Preserve the original error message instead of wrapping it
+            raise e
 
     @classmethod
     def export_from_form_data(cls, form_data: Dict, format_type: str = "pdf") -> bytes:

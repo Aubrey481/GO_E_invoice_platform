@@ -147,6 +147,12 @@ def validate_invoice():
             'valid': False,
             'errors': error_messages
         })
+    except ValueError as e:
+        # Handle specific validation errors from create_invoice_from_form_data
+        return jsonify({
+            'valid': False,
+            'errors': [str(e)]
+        })
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
@@ -203,14 +209,18 @@ def update_invoice_status(paypal_invoice_id):
         new_status = data.get('status')
         if not new_status:
             return jsonify({'error': 'Status is required'}), 400
+        
+        # Convert to uppercase for validation and storage
+        new_status_upper = new_status.upper()
         valid_statuses = ["DRAFT", "SENT", "PAID", "MARKED_AS_PAID"]
-        if new_status not in valid_statuses:
+        if new_status_upper not in valid_statuses:
             return jsonify({'error': f'Invalid status. Must be one of: {valid_statuses}'}), 400
+        
         invoice_message_service = InvoiceMessageService(db)
-        updated_invoice = invoice_message_service.update_invoice_status(user_id, paypal_invoice_id, new_status)
+        updated_invoice = invoice_message_service.update_invoice_status(user_id, paypal_invoice_id, new_status_upper)
         return jsonify({
             'success': True,
-            'message': f'Invoice status updated to {new_status}',
+            'message': f'Invoice status updated to {new_status_upper}',
             'data': updated_invoice
         })
     except ValueError as e:

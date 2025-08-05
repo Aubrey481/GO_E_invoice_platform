@@ -14,6 +14,9 @@ class InvoiceMessageService:
     def create_invoice_message(self, user_id: int, paypal_invoice_id: str, invoice_number: str, 
                               invoice_data: Dict[str, Any], status: str = "DRAFT") -> Dict[str, Any]:
         """Create a new invoice message with preview data"""
+        # Convert status to uppercase for consistency
+        status_upper = status.upper()
+        
         # Generate preview data from invoice data
         from app.utils.invoice_utils import create_invoice_from_form_data
         invoice = create_invoice_from_form_data(invoice_data)
@@ -26,14 +29,14 @@ class InvoiceMessageService:
             invoice_number=invoice_number,
             invoice_data=invoice_data,
             preview_data=preview_data,
-            status=status
+            status=status_upper
         )
         
         return {
             "id": db_invoice_message.id,
             "paypal_invoice_id": db_invoice_message.paypal_invoice_id,
             "invoice_number": db_invoice_message.invoice_number,
-            "status": db_invoice_message.status,
+            "status": db_invoice_message.status.upper(),
             "preview_data": db_invoice_message.preview_data,
             "created_at": db_invoice_message.created_at.isoformat() if db_invoice_message.created_at else None
         }
@@ -87,7 +90,9 @@ class InvoiceMessageService:
     
     def update_invoice_status(self, user_id: int, paypal_invoice_id: str, new_status: str) -> Dict[str, Any]:
         """Update invoice status"""
-        invoice_message = self.repository.update_invoice_status(user_id, paypal_invoice_id, new_status)
+        # Convert status to uppercase for consistency
+        new_status_upper = new_status.upper()
+        invoice_message = self.repository.update_invoice_status(user_id, paypal_invoice_id, new_status_upper)
         
         if invoice_message:
             return {
@@ -133,7 +138,9 @@ class InvoiceMessageService:
         for invoice, paypal_status_lower in results:
             # Update if status has changed
             if paypal_status_lower != invoice.status.lower():
-                status_updates.append((invoice.paypal_invoice_id, paypal_status_lower))
+                # Convert to uppercase for database storage
+                paypal_status_upper = paypal_status_lower.upper()
+                status_updates.append((invoice.paypal_invoice_id, paypal_status_upper))
                 updated_count += 1
                 # If just completed, add to completed_invoices
                 if paypal_status_lower in completed_statuses and invoice.status.lower() not in completed_statuses:
@@ -142,7 +149,7 @@ class InvoiceMessageService:
                         "paypal_invoice_id": invoice.paypal_invoice_id,
                         "invoice_number": invoice.invoice_number,
                         "old_status": invoice.status.upper(),
-                        "new_status": paypal_status_lower.upper(),
+                        "new_status": paypal_status_upper,
                         "preview_data": invoice.preview_data,
                         "created_at": invoice.created_at.isoformat() if invoice.created_at else None
                     })
