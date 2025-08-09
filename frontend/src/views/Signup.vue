@@ -57,7 +57,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus' // ✅ 引入 Element Plus 的消息弹窗
+import { ElMessage } from 'element-plus' 
 import logo from '@/assets/imgs/logo.png'
 
 const router = useRouter()
