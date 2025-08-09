@@ -96,7 +96,7 @@ const buildFetchMock = () => {
       return okJson({
         data: [
           makeInvoice({ invoice_number: '001', status: 'DRAFT', paypal_invoice_id: 'PP-1' }),
-          makeInvoice({ invoice_number: 'INV-002', status: 'SENT', paypal_invoice_id: 'PP-2' }),
+          makeInvoice({ invoice_number: '002', status: 'SENT', paypal_invoice_id: 'PP-2' }),
         ],
       })
     }
@@ -104,8 +104,8 @@ const buildFetchMock = () => {
       return okJson({
         data: [
           // history can include statuses not shown by filteredInvoices
-          makeInvoice({ invoice_number: 'INV-003', status: 'PAID' }),
-          makeInvoice({ invoice_number: 'INV-004', status: 'MARKED_AS_PAID' }),
+          makeInvoice({ invoice_number: '003', status: 'PAID' }),
+          makeInvoice({ invoice_number: '004', status: 'MARKED_AS_PAID' }),
         ],
       })
     }
@@ -113,8 +113,8 @@ const buildFetchMock = () => {
     // Refresh endpoint returns different shape
     if (url.endsWith('/invoice/refresh') && method === 'GET') {
       return okJson({
-        pending_invoices: [ makeInvoice({ invoice_number: 'INV-010', status: 'DRAFT', paypal_invoice_id: 'PP-10' }) ],
-        history_invoices: [ makeInvoice({ invoice_number: 'INV-011', status: 'SENT', paypal_invoice_id: 'PP-11' }) ],
+        pending_invoices: [ makeInvoice({ invoice_number: '010', status: 'DRAFT', paypal_invoice_id: 'PP-10' }) ],
+        history_invoices: [ makeInvoice({ invoice_number: '011', status: 'SENT', paypal_invoice_id: 'PP-11' }) ],
       })
     }
 
@@ -144,19 +144,19 @@ const buildFetchMock = () => {
     }
 
     // --- reminder data & send ---
-    if (/\/invoice\/get-reminder-data\/INV-002$/.test(url) && method === 'GET') {
+    if (/\/invoice\/get-reminder-data\/002$/.test(url) && method === 'GET') {
       return okJson({
         success: true,
         data: {
-          customer_email: 'b@example.com',
+          customer_email: '18990937733@163.com',
           default_template: {
-            subject: 'Payment Reminder: INV-002',
+            subject: 'Payment Reminder: 002',
             body: 'Please pay within 7 days.',
           },
         },
       })
     }
-    if (/\/invoice\/send-reminder\/INV-002$/.test(url) && method === 'POST') {
+    if (/\/invoice\/send-reminder\/002$/.test(url) && method === 'POST') {
       return okJson({ success: true, message: 'Reminder sent' })
     }
 
@@ -230,27 +230,27 @@ describe('MyInvoices.vue — unit + integration in one file', () => {
   it('loads invoices on mount and renders only allowed statuses (DRAFT/SENT/SCHEDULED/DUE)', async () => {
     const wrapper = await mountMyInvoices()
 
-    // From our mock: pending => 001 (DRAFT), INV-002 (SENT); history => INV-003 (PAID), INV-004 (MARKED_AS_PAID)
-    // Allowed = DRAFT, SCHEDULED, DUE, SENT => should render 2 rows (001, INV-002)
+    // From our mock: pending => 001 (DRAFT), 002 (SENT); history => 003 (PAID), 004 (MARKED_AS_PAID)
+    // Allowed = DRAFT, SCHEDULED, DUE, SENT => should render 2 rows (001, 002)
     const rows = wrapper.findAll(rowsSelector)
     expect(rows.length).toBe(2)
 
     // Check some visible columns
     expect(wrapper.text()).toContain('001')
-    expect(wrapper.text()).toContain('INV-002')
-    expect(wrapper.text()).not.toContain('INV-003') // filtered out
-    expect(wrapper.text()).not.toContain('INV-004') // filtered out
+    expect(wrapper.text()).toContain('002')
+    expect(wrapper.text()).not.toContain('003') // filtered out
+    expect(wrapper.text()).not.toContain('004') // filtered out
   })
 
   it('filters by invoice number via searchKeyword (computed filteredInvoices)', async () => {
     const wrapper = await mountMyInvoices()
     const input = wrapper.find('.top-bar .el-input input')
-    await input.setValue('inv-002')
+    await input.setValue('002')
     await flushPromises()
 
     const rows = wrapper.findAll(rowsSelector)
     expect(rows.length).toBe(1)
-    expect(wrapper.text()).toContain('INV-002')
+    expect(wrapper.text()).toContain('002')
     expect(wrapper.text()).not.toContain('001')
   })
 
@@ -307,7 +307,7 @@ describe('MyInvoices.vue — unit + integration in one file', () => {
   it('markAsPaid shows confirm, calls PUT, shows success, refetches', async () => {
     const wrapper = await mountMyInvoices()
 
-    // focus to SENT row (INV-002): there should be a "Mark as Paid" button rendered conditionally
+    // focus to SENT row (002): there should be a "Mark as Paid" button rendered conditionally
     const markBtn = wrapper.findAll('button').find(b => b.text().includes('Mark as Paid'))
     expect(markBtn).toBeTruthy()
 
@@ -331,7 +331,7 @@ describe('MyInvoices.vue — unit + integration in one file', () => {
     const wrapper = await mountMyInvoices()
 
     // show SENT row only
-    await wrapper.find('.top-bar .el-input input').setValue('INV-002')
+    await wrapper.find('.top-bar .el-input input').setValue('002')
     await flushPromises()
 
     const reminderBtn = wrapper.findAll('button').find(b => b.text().includes('Send') && b.text().includes('Reminder'))
@@ -342,9 +342,9 @@ describe('MyInvoices.vue — unit + integration in one file', () => {
 
     // Dialog opened and loaded
     expect(wrapper.vm.reminderDialogVisible).toBe(true)
-    expect(wrapper.vm.reminderForm.defaultEmail).toBe('b@example.com')
-    expect(wrapper.vm.reminderForm.customEmail).toBe('b@example.com')
-    expect(wrapper.vm.reminderForm.subject).toContain('INV-002')
+    expect(wrapper.vm.reminderForm.defaultEmail).toBe('18990937733@163.com')
+    expect(wrapper.vm.reminderForm.customEmail).toBe('18990937733@163.com')
+    expect(wrapper.vm.reminderForm.subject).toContain('002')
 
     // Modify email so that request adds custom_email
     const emailInput = wrapper.findAll('.el-dialog .el-input input')[0]
@@ -358,7 +358,7 @@ describe('MyInvoices.vue — unit + integration in one file', () => {
     expect(elMessageSpy.success).toHaveBeenCalledWith('Reminder sent')
 
     // Verify payload had custom_email and custom_content
-    const reminderCall = fetchBundle.calls.find(c => /\/invoice\/send-reminder\/INV-002$/.test(c.url))
+    const reminderCall = fetchBundle.calls.find(c => /\/invoice\/send-reminder\/002$/.test(c.url))
     const body = JSON.parse(reminderCall.body)
     expect(body.custom_email).toBe('custom@example.com')
     expect(body.custom_content.subject).toBe(wrapper.vm.reminderForm.subject)
@@ -376,9 +376,9 @@ describe('MyInvoices.vue — unit + integration in one file', () => {
     // Toast
     expect(elMessageSpy.success).toHaveBeenCalledWith('Refreshed successfully')
 
-    // New data contains INV-010 (DRAFT) and INV-011 (SENT)
-    expect(wrapper.text()).toContain('INV-010')
-    expect(wrapper.text()).toContain('INV-011')
+    // New data contains 010 (DRAFT) and 011 (SENT)
+    expect(wrapper.text()).toContain('010')
+    expect(wrapper.text()).toContain('011')
   })
 
   it('download() builds payload and triggers browser download (unit test)', async () => {
@@ -386,8 +386,8 @@ describe('MyInvoices.vue — unit + integration in one file', () => {
 
     // Call method directly with a MARKED_AS_PAID invoice (not rendered by table)
     const inv = makeInvoice({
-      invoice_number: 'INV-100',
-      invoice_data: { invoiceNumber: 'INV-100', issueDate: '2025-07-01' },
+      invoice_number: '100',
+      invoice_data: { invoiceNumber: '100', issueDate: '2025-07-01' },
       paypal_invoice_id: 'PP-100',
       status: 'MARKED_AS_PAID',
     })
@@ -411,7 +411,7 @@ describe('MyInvoices.vue — unit + integration in one file', () => {
 
     // Filter to SENT row and click "Send Reminder" exists; but we want to try send() on PP-2 to hit error branch
     // So invoke method directly with the SENT invoice that has PP-2.
-    const sent = makeInvoice({ invoice_number: 'INV-002', status: 'SENT', paypal_invoice_id: 'PP-2' })
+    const sent = makeInvoice({ invoice_number: '002', status: 'SENT', paypal_invoice_id: 'PP-2' })
     await wrapper.vm.sendInvoice(sent)
     await flushPromises()
 
