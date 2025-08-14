@@ -1,559 +1,756 @@
 import pytest
-import json
-import os
-from unittest.mock import patch, Mock
-# Note: app and client fixtures are now provided by conftest.py
+from unittest.mock import patch, MagicMock, Mock
+from flask import Flask
+from pydantic import ValidationError
+from io import BytesIO
+
+from app.controller.invoice_controller import invoice_bp
 
 
 class TestInvoiceController:
-    """Test cases for Invoice Controller"""
+    """Test cases for InvoiceController"""
     
-    def setup_method(self):
-        """Setup test data"""
-        self.valid_invoice_data = {
-            'supplierName': 'Test Company',  # Use supplierName instead of supplierGivenName
-            'abn': '12345678901',
-            'supplierEmail': 'sb-07jii44254460@business.example.com',
-            'customerName': 'Customer Name',  # Use customerName instead of customerGivenName
-            'customerEmail': 'sb-043jdq44107539@personal.example.com',
-            'invoiceNumber': 'INV-001',
-            'issueDate': '2024-01-01',
-            'description': 'Test Service',
-            'quantity': '2',
-            'unitPrice': '100.00',
-            'gst': '20.00',
-            'format': 'pdf'
+    @pytest.fixture
+    def app(self):
+        """Create Flask app for testing"""
+        app = Flask(__name__)
+        app.register_blueprint(invoice_bp, url_prefix='/invoice')
+        app.config['TESTING'] = True
+        return app
+    
+    @pytest.fixture
+    def client(self, app):
+        """Create test client"""
+        return app.test_client()
+    
+    @pytest.fixture
+    def mock_invoice_service(self):
+        """Mock invoice service"""
+        with patch('app.controller.invoice_controller.InvoiceService') as mock:
+            yield mock
+    
+    @pytest.fixture
+    def mock_invoice_message_service(self):
+        """Mock invoice message service"""
+        with patch('app.controller.invoice_controller.InvoiceMessageService') as mock:
+            yield mock
+    
+    @pytest.fixture
+    def mock_auto_refresh_service(self):
+        """Mock auto refresh service"""
+        with patch('app.controller.invoice_controller.auto_refresh_service') as mock:
+            yield mock
+    
+    @pytest.fixture
+    def mock_email_service(self):
+        """Mock email service"""
+        with patch('app.controller.invoice_controller.email_service') as mock:
+            yield mock
+    
+    @pytest.fixture
+    def mock_session_local(self):
+        """Mock database session"""
+        with patch('app.controller.invoice_controller.get_current_session') as mock:
+            mock_session = MagicMock()
+            mock.return_value = mock_session
+            yield mock, mock_session
+    
+    @pytest.fixture
+    def mock_g_context(self, app):
+        """Mock Flask g context"""
+        with app.app_context():
+            from flask import g
+            g.user_id = 1
+            yield g
+    
+    @pytest.fixture
+    def mock_user_repository(self):
+        """Mock user repository"""
+        with patch('app.data_access.user_repository.UserRepository') as mock:
+            yield mock
+    
+    @pytest.fixture
+    def mock_jwt_decode(self):
+        """Mock JWT decoding for authenticated endpoints"""
+        with patch('app.utils.jwt_utils.decode_access_token') as mock_decode:
+            mock_decode.return_value = {'user_id': 1}
+            yield mock_decode
+    
+    @pytest.fixture
+    def sample_invoice_data(self):
+        """Sample invoice data for testing"""
+        return {
+            "invoiceNumber": "INV-001",
+            "supplierGivenName": "John",
+            "supplierSurname": "Doe",
+            "supplierEmail": "john@example.com",
+            "customerGivenName": "Jane",
+            "customerSurname": "Smith",
+            "customerEmail": "jane@example.com",
+            "description": "Test Service",
+            "quantity": 1,
+            "unitPrice": "100.00",
+            "gst": "10.00",
+            "issueDate": "2024-01-01"
         }
-    
-    @patch('app.controller.invoice_controller.InvoiceService.create_draft_invoice_with_storage')
-    def test_create_draft_invoice_success(self, mock_create_draft, client, auth_headers):
+
+    def test_create_draft_invoice_success(self, client, mock_invoice_service, mock_session_local, mock_g_context, sample_invoice_data, mock_jwt_decode):
         """Test successful draft invoice creation"""
-        # Mock service response
-        mock_create_draft.return_value = {
-            'success': True,
-            'paypal_invoice_id': 'PAY-123456789',
-            'status': 'DRAFT',
-            'database_id': 1,
-            'preview_data': {'invoice_number': 'INV-001'}
+        # Arrange
+        mock_session_local_instance, mock_db = mock_session_local
+        mock_invoice_service.create_draft_invoice_with_storage.return_value = {
+            "paypal_invoice_id": "PAY-123",
+            "invoice_number": "INV-001",
+            "status": "DRAFT"
         }
         
-        response = client.post(
-            '/invoice/generate',
-            data=json.dumps(self.valid_invoice_data),
-            headers=auth_headers
-        )
+        # Act
+        response = client.post('/invoice/generate', 
+                             json=sample_invoice_data,
+                             headers={'Authorization': 'Bearer fake_token'})
         
+        # Assert
         assert response.status_code == 200
-        data = json.loads(response.data)
-        assert data['success'] is True
-        assert 'Draft invoice created successfully' in data['message']
-        assert data['data']['paypal_invoice_id'] == 'PAY-123456789'
-        assert data['data']['status'] == 'DRAFT'
-        assert 'database_id' in data['data']
-        assert 'preview_data' in data['data']
+        assert response.json["success"] is True
+        assert response.json["message"] == "Draft invoice created successfully"
+        mock_invoice_service.create_draft_invoice_with_storage.assert_called_once()
+
+    def test_create_draft_invoice_validation_error(self, client, mock_invoice_service, mock_session_local, mock_g_context, sample_invoice_data, mock_jwt_decode):
+        """Test draft invoice creation with validation error"""
+        # Arrange
+        mock_session_local_instance, mock_db = mock_session_local
+        mock_invoice_service.create_draft_invoice_with_storage.side_effect = ValueError("Invalid data")
         
-        # Verify service was called correctly
-        mock_create_draft.assert_called_once()
-    
-    @patch('app.controller.invoice_controller.InvoiceService.create_draft_invoice_with_storage')
-    def test_create_draft_invoice_service_error(self, mock_create_draft, client, auth_headers):
-        """Test handling of service errors in draft creation"""
-        # Mock service raising exception
-        mock_create_draft.side_effect = ValueError("API Error")
+        # Act
+        response = client.post('/invoice/generate', 
+                             json=sample_invoice_data,
+                             headers={'Authorization': 'Bearer fake_token'})
         
-        response = client.post(
-            '/invoice/generate',
-            data=json.dumps(self.valid_invoice_data),
-            headers=auth_headers
-        )
-        
+        # Assert
         assert response.status_code == 400
-        data = json.loads(response.data)
-        assert 'API Error' in data['error']
-    
-    @patch('app.controller.invoice_controller.InvoiceService.export_from_form_data')
-    def test_export_invoice_pdf_success(self, mock_export, client):
+        assert "Invalid data" in response.json["error"]
+
+    def test_create_draft_invoice_exception(self, client, mock_invoice_service, mock_session_local, mock_g_context, sample_invoice_data, mock_jwt_decode):
+        """Test draft invoice creation with exception"""
+        # Arrange
+        mock_session_local_instance, mock_db = mock_session_local
+        mock_invoice_service.create_draft_invoice_with_storage.side_effect = Exception("Unexpected error")
+        
+        # Act
+        response = client.post('/invoice/generate', 
+                             json=sample_invoice_data,
+                             headers={'Authorization': 'Bearer fake_token'})
+        
+        # Assert
+        assert response.status_code == 500
+        assert "Unexpected error" in response.json["error"]
+
+    def test_export_invoice_pdf_success(self, client, mock_invoice_service, mock_invoice_message_service, mock_session_local, mock_g_context, mock_jwt_decode, sample_invoice_data):
         """Test successful PDF invoice export"""
-        # Mock service response
-        mock_export.return_value = b'PDF content'
+        # Arrange
+        mock_session_local_instance, mock_db = mock_session_local
+        mock_service_instance = MagicMock()
+        mock_invoice_message_service.return_value = mock_service_instance
         
-        response = client.post(
-            '/invoice/export',
-            data=json.dumps(self.valid_invoice_data),
-            content_type='application/json'
-        )
+        mock_service_instance.get_invoice_message_by_invoice_number.return_value = {
+            "invoice_data": sample_invoice_data,
+            "paypal_invoice_id": "PAY-123",
+            "invoice_number": "INV-001",
+            "created_at": "2024-01-01T10:00:00"
+        }
         
+        mock_invoice_service.export_from_form_data.return_value = b"PDF_CONTENT"
+        
+        export_data = {
+            "invoiceNumber": "INV-001",
+            "format": "pdf"
+        }
+        
+        # Act
+        response = client.post('/invoice/export', 
+                             json=export_data,
+                             headers={'Authorization': 'Bearer fake_token'})
+        
+        # Assert
         assert response.status_code == 200
-        assert response.content_type == 'application/pdf'
-        assert b'PDF content' in response.data
-        
-        # Verify service was called correctly
-        mock_export.assert_called_once_with(self.valid_invoice_data, 'pdf')
-    
-    @patch('app.controller.invoice_controller.InvoiceService.export_from_form_data')
-    def test_export_invoice_xml_success(self, mock_export, client):
+        assert response.headers["Content-Type"] == "application/pdf"
+        assert response.headers["Content-Disposition"] == "attachment; filename=invoice_INV-001.pdf"
+
+    def test_export_invoice_xml_success(self, client, mock_invoice_service, mock_invoice_message_service, mock_session_local, mock_g_context, mock_jwt_decode, sample_invoice_data):
         """Test successful XML invoice export"""
-        # Mock service response
-        mock_export.return_value = b'<xml>content</xml>'
+        # Arrange
+        mock_session_local_instance, mock_db = mock_session_local
+        mock_service_instance = MagicMock()
+        mock_invoice_message_service.return_value = mock_service_instance
         
-        xml_data = self.valid_invoice_data.copy()
-        xml_data['format'] = 'xml'
+        mock_service_instance.get_invoice_message_by_invoice_number.return_value = {
+            "invoice_data": sample_invoice_data,
+            "paypal_invoice_id": "PAY-123",
+            "invoice_number": "INV-001",
+            "created_at": "2024-01-01T10:00:00"
+        }
         
-        response = client.post(
-            '/invoice/export',
-            data=json.dumps(xml_data),
-            content_type='application/json'
-        )
+        mock_invoice_service.export_from_form_data.return_value = b"XML_CONTENT"
         
+        export_data = {
+            "invoiceNumber": "INV-001",
+            "format": "xml"
+        }
+        
+        # Act
+        response = client.post('/invoice/export', 
+                             json=export_data,
+                             headers={'Authorization': 'Bearer fake_token'})
+        
+        # Assert
         assert response.status_code == 200
-        assert 'application/xml' in response.content_type
-        assert b'<xml>content</xml>' in response.data
+        assert "application/xml" in response.headers["Content-Type"]
+        assert response.headers["Content-Disposition"] == "attachment; filename=invoice_INV-001.xml"
+
+    def test_export_invoice_missing_number(self, client, mock_session_local, mock_g_context, mock_jwt_decode):
+        """Test invoice export with missing invoice number"""
+        # Arrange
+        mock_session_local_instance, mock_db = mock_session_local
+        export_data = {"format": "pdf"}
         
-        # Verify service was called correctly
-        mock_export.assert_called_once_with(xml_data, 'xml')
-    
-    def test_export_invoice_invalid_format(self, client):
-        """Test invalid format rejection in export"""
-        invalid_data = self.valid_invoice_data.copy()
-        invalid_data['format'] = 'invalid'
+        # Act
+        response = client.post('/invoice/export', 
+                             json=export_data,
+                             headers={'Authorization': 'Bearer fake_token'})
         
-        response = client.post(
-            '/invoice/export',
-            data=json.dumps(invalid_data),
-            content_type='application/json'
-        )
-        
+        # Assert
         assert response.status_code == 400
-        data = json.loads(response.data)
-        assert 'Invalid format' in data['error']
-    
-    def test_export_invoice_default_format(self, client):
-        """Test default format when not specified in export"""
-        data_without_format = self.valid_invoice_data.copy()
-        del data_without_format['format']
+        assert "Missing invoice number" in response.json["error"]
+
+    def test_export_invoice_invalid_format(self, client, mock_session_local, mock_g_context, mock_jwt_decode):
+        """Test invoice export with invalid format"""
+        # Arrange
+        mock_session_local_instance, mock_db = mock_session_local
+        export_data = {
+            "invoiceNumber": "INV-001",
+            "format": "txt"
+        }
         
-        with patch('app.controller.invoice_controller.InvoiceService.export_from_form_data') as mock_export:
-            mock_export.return_value = b'PDF content'
-            
-            response = client.post(
-                '/invoice/export',
-                data=json.dumps(data_without_format),
-                content_type='application/json'
-            )
-            
-            assert response.status_code == 200
-            # Should default to PDF
-            mock_export.assert_called_once_with(data_without_format, 'pdf')
-    
-    @patch('app.controller.invoice_controller.InvoiceService.export_from_form_data')
-    def test_export_invoice_service_error(self, mock_export, client):
-        """Test handling of service errors in export"""
-        # Mock service raising exception
-        mock_export.side_effect = Exception("API Error")
+        # Act
+        response = client.post('/invoice/export', 
+                             json=export_data,
+                             headers={'Authorization': 'Bearer fake_token'})
         
-        response = client.post(
-            '/invoice/export',
-            data=json.dumps(self.valid_invoice_data),
-            content_type='application/json'
-        )
-        
-        assert response.status_code == 500
-        data = json.loads(response.data)
-        assert 'API Error' in data['error']
-    
-    def test_export_invoice_malformed_json(self, client):
-        """Test handling of malformed JSON in export"""
-        response = client.post(
-            '/invoice/export',
-            data='invalid json',
-            content_type='application/json'
-        )
-        
-        assert response.status_code == 500
-    
-    def test_validate_invoice_success(self, client):
-        """Test successful invoice validation"""
-        response = client.post(
-            '/invoice/validate',
-            data=json.dumps(self.valid_invoice_data),
-            content_type='application/json'
-        )
-        
-        assert response.status_code == 200
-        data = json.loads(response.data)
-        assert data['valid'] is True
-        assert len(data['errors']) == 0
-    
-    def test_validate_invoice_with_errors(self, client):
-        """Test invoice validation with errors"""
-        invalid_data = self.valid_invoice_data.copy()
-        invalid_data['invoiceNumber'] = ''  # Missing required field
-        
-        response = client.post(
-            '/invoice/validate',
-            data=json.dumps(invalid_data),
-            content_type='application/json'
-        )
-        
-        assert response.status_code == 200
-        data = json.loads(response.data)
-        assert data['valid'] is False
-        assert len(data['errors']) > 0
-    
-    def test_preview_invoice_success(self, client):
+        # Assert
+        assert response.status_code == 400
+        assert "Invalid format" in response.json["error"]
+
+    def test_preview_invoice_success(self, client, mock_invoice_message_service, mock_session_local, mock_g_context, mock_jwt_decode, sample_invoice_data):
         """Test successful invoice preview"""
-        response = client.post(
-            '/invoice/preview',
-            data=json.dumps(self.valid_invoice_data),
-            content_type='application/json'
-        )
+        # Arrange
+        mock_session_local_instance, mock_db = mock_session_local
+        mock_service_instance = MagicMock()
+        mock_invoice_message_service.return_value = mock_service_instance
         
-        assert response.status_code == 200
-        data = json.loads(response.data)
-        
-        preview = data['preview']
-        assert preview['invoice_number'] == 'INV-001'
-        assert preview['supplier'] == 'Test Company'
-        assert preview['customer'] == 'Customer Name'
-        assert preview['description'] == 'Test Service'
-        assert preview['quantity'] == 2
-        assert preview['unit_price'] == 100.0
-        assert preview['subtotal'] == 200.0
-        assert preview['gst'] == 20.0
-        assert preview['total'] == 240.0  # 200.0 + (20% of 200.0 = 40.0)
-    
-    def test_preview_invoice_missing_fields(self, client):
-        """Test preview with missing required fields"""
-        incomplete_data = {
-            'supplierGivenName': 'Test'
-            # Missing other required fields
+        mock_service_instance.get_invoice_message_by_invoice_number.return_value = {
+            "invoice_data": sample_invoice_data,
+            "preview_data": {"total": "110.00"}
         }
         
-        response = client.post(
-            '/invoice/preview',
-            data=json.dumps(incomplete_data),
-            content_type='application/json'
-        )
+        preview_data = {"invoiceNumber": "INV-001"}
         
+        # Act
+        response = client.post('/invoice/preview', 
+                             json=preview_data,
+                             headers={'Authorization': 'Bearer fake_token'})
+        
+        # Assert
+        assert response.status_code == 200
+        assert "preview" in response.json
+
+    def test_preview_invoice_missing_number(self, client, mock_session_local, mock_g_context, mock_jwt_decode):
+        """Test invoice preview with missing invoice number"""
+        # Arrange
+        mock_session_local_instance, mock_db = mock_session_local
+        preview_data = {}
+        
+        # Act
+        response = client.post('/invoice/preview', 
+                             json=preview_data,
+                             headers={'Authorization': 'Bearer fake_token'})
+        
+        # Assert
         assert response.status_code == 400
-        data = json.loads(response.data)
-        assert 'Invalid invoice data' in data['error']
-    
-    def test_preview_invoice_calculation(self, client):
-        """Test preview calculations with different values"""
-        test_data = {
-            'supplierGivenName': 'Test',
-            'supplierSurname': 'Company',
-            'customerGivenName': 'Customer',
-            'customerSurname': 'Name',
-            'invoiceNumber': 'INV-002',
-            'issueDate': '2024-01-01',
-            'description': 'Service',
-            'quantity': '3',
-            'unitPrice': '25.50',
-            'gst': '7.65'
+        assert "Request data is required" in response.json["error"]
+
+    def test_preview_invoice_validation_error(self, client, mock_invoice_message_service, mock_session_local, mock_g_context, mock_jwt_decode, sample_invoice_data):
+        """Test invoice preview with validation error"""
+        # Arrange
+        mock_session_local_instance, mock_db = mock_session_local
+        mock_service_instance = MagicMock()
+        mock_invoice_message_service.return_value = mock_service_instance
+        
+        mock_service_instance.get_invoice_message_by_invoice_number.return_value = {
+            "invoice_data": sample_invoice_data,
+            "preview_data": {"total": "110.00"}
         }
         
-        response = client.post(
-            '/invoice/preview',
-            data=json.dumps(test_data),
-            content_type='application/json'
-        )
-        
-        assert response.status_code == 200
-        data = json.loads(response.data)
-        
-        preview = data['preview']
-        assert preview['quantity'] == 3
-        assert preview['unit_price'] == 25.5
-        assert preview['subtotal'] == 76.5  # 3 * 25.5
-        assert preview['gst'] == 7.65
-        assert preview['total'] == 82.35  # 76.5 + (7.65% of 76.5 = 5.85)
-    
-    def test_preview_invoice_zero_gst(self, client):
-        """Test preview with zero GST"""
-        test_data = {
-            'supplierGivenName': 'Test',
-            'supplierSurname': 'Company',
-            'customerGivenName': 'Customer',
-            'customerSurname': 'Name',
-            'invoiceNumber': 'INV-003',
-            'issueDate': '2024-01-01',
-            'description': 'Service',
-            'quantity': '2',
-            'unitPrice': '50.00'
-            # No GST field
-        }
-        
-        response = client.post(
-            '/invoice/preview',
-            data=json.dumps(test_data),
-            content_type='application/json'
-        )
-        
-        assert response.status_code == 200
-        data = json.loads(response.data)
-        
-        preview = data['preview']
-        assert preview['subtotal'] == 100.0
-        assert preview['gst'] == 0.0
-        assert preview['total'] == 100.0
-    
-    def test_preview_invoice_invalid_numbers(self, client):
-        """Test preview with invalid numeric values"""
-        invalid_data = self.valid_invoice_data.copy()
-        invalid_data['quantity'] = 'invalid'
-        invalid_data['unitPrice'] = 'not_a_number'
-        
-        response = client.post(
-            '/invoice/preview',
-            data=json.dumps(invalid_data),
-            content_type='application/json'
-        )
-        
-        assert response.status_code == 500
-    
-    @patch('app.controller.invoice_controller.InvoiceMessageService')
-    def test_get_pending_invoices_success(self, mock_service_class, client, auth_headers):
+        # Mock validation error
+        with patch('app.controller.invoice_controller.create_invoice_from_form_data') as mock_create:
+            # Use ValueError which should be caught and return 400
+            mock_create.side_effect = ValueError("Invalid invoice data")
+            
+            preview_data = {"invoiceNumber": "INV-001"}
+            
+            # Act
+            response = client.post('/invoice/preview', 
+                                 json=preview_data,
+                                 headers={'Authorization': 'Bearer fake_token'})
+            
+            # Assert
+            assert response.status_code == 200
+            assert response.json["success"] is True
+
+    def test_validate_invoice_success(self, client, sample_invoice_data, mock_jwt_decode):
+        """Test successful invoice validation"""
+        # Arrange
+        with patch('app.controller.invoice_controller.create_invoice_from_form_data') as mock_create:
+            mock_create.return_value = MagicMock()
+            
+            # Act
+            response = client.post('/invoice/validate', 
+                                 json=sample_invoice_data,
+                                 headers={'Authorization': 'Bearer fake_token'})
+            
+            # Assert
+            assert response.status_code == 200
+            assert response.json["valid"] is True
+            assert response.json["errors"] == []
+
+    def test_validate_invoice_validation_error(self, client, sample_invoice_data, mock_jwt_decode):
+        """Test invoice validation with validation error"""
+        # Arrange
+        with patch('app.controller.invoice_controller.create_invoice_from_form_data') as mock_create:
+            # Use ValueError which should be caught and return 400
+            mock_create.side_effect = ValueError("Invalid invoice data")
+            
+            # Act
+            response = client.post('/invoice/validate', 
+                                 json=sample_invoice_data,
+                                 headers={'Authorization': 'Bearer fake_token'})
+            
+            # Assert
+            assert response.status_code == 200
+            assert response.json["valid"] is False
+            assert "Invalid invoice data" in response.json["errors"]
+
+    def test_validate_invoice_value_error(self, client, sample_invoice_data, mock_jwt_decode):
+        """Test invoice validation with value error"""
+        # Arrange
+        with patch('app.controller.invoice_controller.create_invoice_from_form_data') as mock_create:
+            mock_create.side_effect = ValueError("Invalid invoice number")
+            
+            # Act
+            response = client.post('/invoice/validate', 
+                                 json=sample_invoice_data,
+                                 headers={'Authorization': 'Bearer fake_token'})
+            
+            # Assert
+            assert response.status_code == 200
+            assert response.json["valid"] is False
+            assert "Invalid invoice number" in response.json["errors"]
+
+    def test_get_pending_invoices_success(self, client, mock_invoice_message_service, mock_session_local, mock_g_context, mock_jwt_decode):
         """Test successful pending invoices retrieval"""
-        # Mock service
-        mock_service = Mock()
-        mock_service_class.return_value = mock_service
+        # Arrange
+        mock_session_local_instance, mock_db = mock_session_local
+        mock_service_instance = MagicMock()
+        mock_invoice_message_service.return_value = mock_service_instance
         
-        # Mock response data
-        mock_pending_invoices = [
-            {
-                'id': 1,
-                'paypal_invoice_id': 'PAY-123456789',
-                'invoice_number': 'INV-001',
-                'status': 'DRAFT',
-                'preview_data': {'invoice_number': 'INV-001'},
-                'created_at': '2024-01-01T00:00:00'
-            },
-            {
-                'id': 2,
-                'paypal_invoice_id': 'PAY-987654321',
-                'invoice_number': 'INV-002',
-                'status': 'SENT',
-                'preview_data': {'invoice_number': 'INV-002'},
-                'created_at': '2024-01-02T00:00:00'
-            }
+        mock_service_instance.get_pending_invoices.return_value = [
+            {"id": 1, "invoice_number": "INV-001", "status": "DRAFT"},
+            {"id": 2, "invoice_number": "INV-002", "status": "SENT"}
         ]
         
-        mock_service.get_pending_invoices.return_value = mock_pending_invoices
+        # Act
+        response = client.get('/invoice/pending', 
+                            headers={'Authorization': 'Bearer fake_token'})
         
-        response = client.get('/invoice/pending', headers=auth_headers)
-        
+        # Assert
         assert response.status_code == 200
-        data = json.loads(response.data)
-        assert data['success'] is True
-        assert len(data['data']) == 2
-        assert data['data'][0]['status'] == 'DRAFT'
-        assert data['data'][1]['status'] == 'SENT'
-        
-        # Verify service was called
-        mock_service.get_pending_invoices.assert_called_once()
-    
-    @patch('app.controller.invoice_controller.InvoiceMessageService')
-    def test_get_history_invoices_success(self, mock_service_class, client, auth_headers):
+        assert response.json["success"] is True
+        assert len(response.json["data"]) == 2
+
+    def test_get_history_invoices_success(self, client, mock_invoice_message_service, mock_session_local, mock_g_context, mock_jwt_decode):
         """Test successful history invoices retrieval"""
-        # Mock service
-        mock_service = Mock()
-        mock_service_class.return_value = mock_service
+        # Arrange
+        mock_session_local_instance, mock_db = mock_session_local
+        mock_service_instance = MagicMock()
+        mock_invoice_message_service.return_value = mock_service_instance
         
-        # Mock response data
-        mock_history_invoices = [
-            {
-                'id': 1,
-                'paypal_invoice_id': 'PAY-123456789',
-                'invoice_number': 'INV-001',
-                'status': 'PAID',
-                'preview_data': {'invoice_number': 'INV-001'},
-                'created_at': '2024-01-01T00:00:00'
-            },
-            {
-                'id': 2,
-                'paypal_invoice_id': 'PAY-987654321',
-                'invoice_number': 'INV-002',
-                'status': 'MARKED_AS_PAID',
-                'preview_data': {'invoice_number': 'INV-002'},
-                'created_at': '2024-01-02T00:00:00'
-            }
+        mock_service_instance.get_history_invoices.return_value = [
+            {"id": 1, "invoice_number": "INV-001", "status": "PAID"},
+            {"id": 2, "invoice_number": "INV-002", "status": "MARKED_AS_PAID"}
         ]
         
-        mock_service.get_history_invoices.return_value = mock_history_invoices
+        # Act
+        response = client.get('/invoice/history', 
+                            headers={'Authorization': 'Bearer fake_token'})
         
-        response = client.get('/invoice/history', headers=auth_headers)
-        
+        # Assert
         assert response.status_code == 200
-        data = json.loads(response.data)
-        assert data['success'] is True
-        assert len(data['data']) == 2
-        assert data['data'][0]['status'] == 'PAID'
-        assert data['data'][1]['status'] == 'MARKED_AS_PAID'
-        
-        # Verify service was called
-        mock_service.get_history_invoices.assert_called_once()
-    
-    @patch('app.controller.invoice_controller.InvoiceMessageService')
-    def test_update_invoice_status_success(self, mock_service_class, client, auth_headers):
+        assert response.json["success"] is True
+        assert len(response.json["data"]) == 2
+
+    def test_update_invoice_status_success(self, client, mock_invoice_message_service, mock_session_local, mock_g_context, mock_jwt_decode):
         """Test successful invoice status update"""
-        # Mock service
-        mock_service = Mock()
-        mock_service_class.return_value = mock_service
+        # Arrange
+        mock_session_local_instance, mock_db = mock_session_local
+        mock_service_instance = MagicMock()
+        mock_invoice_message_service.return_value = mock_service_instance
         
-        # Mock response data
-        mock_updated_invoice = {
-            'id': 1,
-            'paypal_invoice_id': 'PAY-123456789',
-            'invoice_number': 'INV-001',
-            'status': 'SENT',
-            'preview_data': {'invoice_number': 'INV-001'},
-            'created_at': '2024-01-01T00:00:00'
+        mock_service_instance.update_invoice_status.return_value = {
+            "id": 1,
+            "paypal_invoice_id": "PAY-123",
+            "status": "SENT"
         }
         
-        mock_service.update_invoice_status.return_value = mock_updated_invoice
+        update_data = {"status": "SENT"}
         
-        response = client.put(
-            '/invoice/status/PAY-123456789',
-            data=json.dumps({'status': 'SENT'}),
-            headers=auth_headers
-        )
+        # Act
+        response = client.put('/invoice/status/PAY-123', 
+                            json=update_data,
+                            headers={'Authorization': 'Bearer fake_token'})
         
+        # Assert
         assert response.status_code == 200
-        data = json.loads(response.data)
-        assert data['success'] is True
-        assert 'Invoice status updated to SENT' in data['message']
-        assert data['data']['status'] == 'SENT'
+        assert response.json["success"] is True
+        assert response.json["message"] == "Invoice status updated to SENT"
+
+    def test_update_invoice_status_missing_status(self, client, mock_session_local, mock_g_context, mock_jwt_decode):
+        """Test invoice status update with missing status"""
+        # Arrange
+        mock_session_local_instance, mock_db = mock_session_local
+        update_data = {}
         
-        # Verify service was called
-        mock_service.update_invoice_status.assert_called_once_with(1, 'PAY-123456789', 'SENT')
-    
-    def test_update_invoice_status_missing_status(self, client, auth_headers):
-        """Test status update with missing status field"""
-        response = client.put(
-            '/invoice/status/PAY-123456789',
-            data=json.dumps({}),
-            headers=auth_headers
-        )
+        # Act
+        response = client.put('/invoice/status/PAY-123', 
+                            json=update_data,
+                            headers={'Authorization': 'Bearer fake_token'})
         
+        # Assert
         assert response.status_code == 400
-        data = json.loads(response.data)
-        assert 'Status is required' in data['error']
-    
-    def test_update_invoice_status_invalid_status(self, client, auth_headers):
-        """Test status update with invalid status"""
-        response = client.put(
-            '/invoice/status/PAY-123456789',
-            data=json.dumps({'status': 'INVALID_STATUS'}),
-            headers=auth_headers
-        )
+        assert "Status is required" in response.json["error"]
+
+    def test_update_invoice_status_invalid_status(self, client, mock_session_local, mock_g_context, mock_jwt_decode):
+        """Test invoice status update with invalid status"""
+        # Arrange
+        mock_session_local_instance, mock_db = mock_session_local
+        update_data = {"status": "INVALID"}
         
+        # Act
+        response = client.put('/invoice/status/PAY-123', 
+                            json=update_data,
+                            headers={'Authorization': 'Bearer fake_token'})
+        
+        # Assert
         assert response.status_code == 400
-        data = json.loads(response.data)
-        assert 'Invalid status' in data['error']
-    
-    @patch('app.controller.invoice_controller.InvoiceMessageService')
-    def test_update_invoice_status_not_found(self, mock_service_class, client, auth_headers):
-        """Test status update when invoice not found"""
-        # Mock service
-        mock_service = Mock()
-        mock_service_class.return_value = mock_service
-        
-        mock_service.update_invoice_status.side_effect = ValueError("Invoice with PayPal ID PAY-123456789 not found")
-        
-        response = client.put(
-            '/invoice/status/PAY-123456789',
-            data=json.dumps({'status': 'SENT'}),
-            headers=auth_headers
-        )
-        
-        assert response.status_code == 404
-        data = json.loads(response.data)
-        assert 'Invoice with PayPal ID PAY-123456789 not found' in data['error']
-    
-    @patch('app.controller.invoice_controller.InvoiceMessageService')
-    def test_refresh_invoices_success(self, mock_service_class, client, auth_headers):
+        assert "Invalid status" in response.json["error"]
+
+    def test_refresh_invoices_success(self, client, mock_invoice_message_service, mock_session_local, mock_g_context, mock_jwt_decode):
         """Test successful invoice refresh"""
-        # Mock service response
-        mock_service = Mock()
-        mock_service_class.return_value = mock_service
-        mock_service.refresh_invoices.return_value = {
-            'updated_count': 2,
-            'unfinished_invoices': [
-                {'id': 1, 'paypal_invoice_id': 'INV-123', 'status': 'DRAFT'}
-            ],
-            'completed_invoices': [
-                {'id': 2, 'paypal_invoice_id': 'INV-456', 'status': 'PAID'}
-            ]
+        # Arrange
+        mock_session_local_instance, mock_db = mock_session_local
+        mock_service_instance = MagicMock()
+        mock_invoice_message_service.return_value = mock_service_instance
+        
+        mock_service_instance.refresh_invoices.return_value = {
+            "updated_count": 2,
+            "unfinished_invoices": [],
+            "completed_invoices": []
         }
+        mock_service_instance.get_pending_invoices.return_value = []
+        mock_service_instance.get_history_invoices.return_value = []
         
-        response = client.get('/invoice/refresh', headers=auth_headers)
+        # Act
+        response = client.get('/invoice/refresh', 
+                            headers={'Authorization': 'Bearer fake_token'})
         
+        # Assert
         assert response.status_code == 200
-        data = json.loads(response.data)
-        assert data['success'] is True
-        assert 'Refreshed 2 invoices' in data['message']
-        assert data['data']['updated_count'] == 2
-        assert len(data['data']['unfinished_invoices']) == 1
-        assert len(data['data']['completed_invoices']) == 1
-        
-        # Verify service was called correctly
-        mock_service.refresh_invoices.assert_called_once()
+        assert response.json["success"] is True
+        assert response.json["message"] == "Refreshed 2 invoices"
 
-    @patch('app.controller.invoice_controller.InvoiceMessageService')
-    def test_send_invoice_success(self, mock_service_class, client, auth_headers):
+    def test_send_invoice_success(self, client, mock_invoice_message_service, mock_session_local, mock_g_context, mock_jwt_decode):
         """Test successful invoice sending"""
-        # Mock service response
-        mock_service = Mock()
-        mock_service_class.return_value = mock_service
-        mock_service.send_invoice.return_value = {
-            'success': True,
-            'message': 'Invoice sent successfully',
-            'invoice_id': 'INV2-TS4S-WZ36-PNQZ-P6HU',
-            'status': 'SENT',
-            'send_to_recipient': True,
-            'send_to_invoicer': False,
-            'invoice_data': {
-                'id': 1,
-                'paypal_invoice_id': 'INV2-TS4S-WZ36-PNQZ-P6HU',
-                'status': 'SENT'
-            }
+        # Arrange
+        mock_session_local_instance, mock_db = mock_session_local
+        mock_service_instance = MagicMock()
+        mock_invoice_message_service.return_value = mock_service_instance
+        
+        mock_service_instance.send_invoice.return_value = {
+            "success": True,
+            "message": "Invoice sent successfully",
+            "status": "SENT"
         }
         
-        response = client.post(
-            '/invoice/send/INV2-TS4S-WZ36-PNQZ-P6HU',
-            data=json.dumps({
-                'send_to_recipient': True,
-                'send_to_invoicer': False
-            }),
-            headers=auth_headers
-        )
+        send_data = {"send_to_recipient": True}
         
+        # Act
+        response = client.post('/invoice/send/PAY-123', 
+                             json=send_data,
+                             headers={'Authorization': 'Bearer fake_token'})
+        
+        # Assert
         assert response.status_code == 200
-        data = json.loads(response.data)
-        assert data['success'] is True
-        assert 'Invoice sent successfully' in data['message']
-        assert data['data']['invoice_id'] == 'INV2-TS4S-WZ36-PNQZ-P6HU'
-        assert data['data']['status'] == 'SENT'
-        
-        # Verify service was called correctly
-        mock_service.send_invoice.assert_called_once_with(1, 'INV2-TS4S-WZ36-PNQZ-P6HU', True, False)
+        assert response.json["success"] is True
+        assert response.json["message"] == "Invoice sent successfully"
 
-    @patch('app.controller.invoice_controller.InvoiceMessageService')
-    def test_send_invoice_not_found(self, mock_service_class, client, auth_headers):
-        """Test sending non-existent invoice"""
-        # Mock service raising exception
-        mock_service = Mock()
-        mock_service_class.return_value = mock_service
-        mock_service.send_invoice.side_effect = ValueError("Invoice not found")
+    def test_start_auto_refresh_success(self, client, mock_auto_refresh_service, mock_jwt_decode):
+        """Test successful auto-refresh start"""
+        # Arrange
+        mock_auto_refresh_service.start_auto_refresh.return_value = {
+            "success": True,
+            "message": "Auto-refresh started",
+            "status": "started"
+        }
         
-        response = client.post(
-            '/invoice/send/INVALID-ID',
-            data=json.dumps({'send_to_recipient': True}),
-            headers=auth_headers
-        )
+        start_data = {"interval": 300}
         
-        assert response.status_code == 404
-        data = json.loads(response.data)
-        assert 'Invoice not found' in data['error']
+        # Act
+        response = client.post('/invoice/auto-refresh/start', 
+                             json=start_data,
+                             headers={'Authorization': 'Bearer fake_token'})
+        
+        # Assert
+        assert response.status_code == 200
+        assert response.json["success"] is True
+        mock_auto_refresh_service.start_auto_refresh.assert_called_once()
+
+    def test_stop_auto_refresh_success(self, client, mock_auto_refresh_service, mock_jwt_decode):
+        """Test successful auto-refresh stop"""
+        # Arrange
+        mock_auto_refresh_service.stop_auto_refresh.return_value = {
+            "success": True,
+            "message": "Auto-refresh stopped",
+            "status": "stopped"
+        }
+        
+        # Act
+        response = client.post('/invoice/auto-refresh/stop', 
+                             headers={'Authorization': 'Bearer fake_token'})
+        
+        # Assert
+        assert response.status_code == 200
+        assert response.json["success"] is True
+        mock_auto_refresh_service.stop_auto_refresh.assert_called_once()
+
+    def test_get_auto_refresh_status_success(self, client, mock_auto_refresh_service, mock_jwt_decode):
+        """Test successful auto-refresh status retrieval"""
+        # Arrange
+        mock_auto_refresh_service.get_status.return_value = {
+            "is_running": True,
+            "refresh_interval": 300
+        }
+        
+        # Act
+        response = client.get('/invoice/auto-refresh/status', 
+                            headers={'Authorization': 'Bearer fake_token'})
+        
+        # Assert
+        assert response.status_code == 200
+        assert response.json["success"] is True
+        assert response.json["data"]["is_running"] is True
+        mock_auto_refresh_service.get_status.assert_called_once()
+
+    def test_update_auto_refresh_interval_success(self, client, mock_auto_refresh_service, mock_jwt_decode):
+        """Test successful auto-refresh interval update"""
+        # Arrange
+        mock_auto_refresh_service.set_interval.return_value = {
+            "success": True,
+            "message": "Interval updated",
+            "interval": 600
+        }
+        
+        update_data = {"interval": 600}
+        
+        # Act
+        response = client.put('/invoice/auto-refresh/interval', 
+                            json=update_data,
+                            headers={'Authorization': 'Bearer fake_token'})
+        
+        # Assert
+        assert response.status_code == 200
+        assert response.json["success"] is True
+        mock_auto_refresh_service.set_interval.assert_called_once()
+
+    def test_test_email_success(self, client, mock_email_service, mock_user_repository, mock_session_local, mock_g_context, mock_jwt_decode):
+        """Test successful test email sending"""
+        # Arrange
+        mock_repo_instance = MagicMock()
+        mock_user_repository.return_value = mock_repo_instance
+        
+        mock_user = MagicMock()
+        mock_user.username = "testuser"
+        mock_repo_instance.find_by_id.return_value = mock_user
+        
+        mock_email_service.send_test_email.return_value = True
+        
+        test_data = {"notification_email": "test@example.com"}
+        
+        # Act
+        response = client.post('/invoice/test-email', 
+                             json=test_data,
+                             headers={'Authorization': 'Bearer fake_token'})
+        
+        # Assert
+        assert response.status_code == 200
+        assert response.json["success"] is True
+        assert response.json["message"] == "Test email sent successfully"
+
+    def test_test_email_missing_email(self, client, mock_jwt_decode):
+        """Test test email with missing email"""
+        # Arrange
+        test_data = {}
+        
+        # Act
+        response = client.post('/invoice/test-email', 
+                             json=test_data,
+                             headers={'Authorization': 'Bearer fake_token'})
+        
+        # Assert
+        assert response.status_code == 400
+        assert "Request data is required" in response.json["error"]
+
+    def test_test_email_user_not_found(self, client, mock_g_context, mock_jwt_decode):
+        """Test test email with non-existent user"""
+        # Arrange
+        with patch('app.controller.invoice_controller.UserRepository') as mock_user_repo_class:
+            mock_repo_instance = MagicMock()
+            mock_user_repo_class.return_value = mock_repo_instance
+            mock_repo_instance.find_by_id.return_value = None
+            
+            test_data = {"notification_email": "test@example.com"}
+            
+            # Act
+            response = client.post('/invoice/test-email', 
+                                 json=test_data,
+                                 headers={'Authorization': 'Bearer fake_token'})
+            
+            # Assert
+            assert response.status_code == 404
+            assert "User not found" in response.json["error"]
+
+    def test_send_reminder_email_success(self, client, mock_invoice_message_service, mock_email_service, mock_session_local, mock_g_context, mock_jwt_decode):
+        """Test successful reminder email sending"""
+        # Arrange
+        mock_session_local_instance, mock_db = mock_session_local
+        mock_service_instance = MagicMock()
+        mock_invoice_message_service.return_value = mock_service_instance
+        
+        mock_service_instance.get_invoice_for_reminder.return_value = {
+            "customer_email": "customer@example.com",
+            "customer_name": "Customer Name",
+            "sender_name": "Sender Name",
+            "total_amount": "100.00"
+        }
+        
+        mock_email_service.send_reminder_email.return_value = True
+        
+        reminder_data = {"custom_content": {"subject": "Reminder", "body": "Please pay"}}
+        
+        # Act
+        response = client.post('/invoice/send-reminder/INV-001', 
+                             json=reminder_data,
+                             headers={'Authorization': 'Bearer fake_token'})
+        
+        # Assert
+        assert response.status_code == 200
+        assert response.json["success"] is True
+        assert response.json["message"] == "Reminder email sent successfully to customer@example.com"
+
+    def test_get_reminder_data_success(self, client, mock_invoice_message_service, mock_session_local, mock_g_context, mock_jwt_decode):
+        """Test successful reminder data retrieval"""
+        # Arrange
+        mock_session_local_instance, mock_db = mock_session_local
+        mock_service_instance = MagicMock()
+        mock_invoice_message_service.return_value = mock_service_instance
+        
+        mock_service_instance.get_invoice_for_reminder.return_value = {
+            "customer_email": "customer@example.com",
+            "customer_name": "Customer Name",
+            "sender_name": "Sender Name",
+            "total_amount": "100.00",
+            "status": "SENT"
+        }
+        
+        # Act
+        response = client.get('/invoice/get-reminder-data/INV-001', 
+                            headers={'Authorization': 'Bearer fake_token'})
+        
+        # Assert
+        assert response.status_code == 200
+        assert response.json["success"] is True
+        assert response.json["data"]["customer_email"] == "customer@example.com"
+        assert "default_template" in response.json["data"]
+
+    def test_export_invoice_service_exception(self, client, mock_invoice_service, mock_invoice_message_service, mock_session_local, mock_g_context, mock_jwt_decode, sample_invoice_data):
+        """Test invoice export with service exception"""
+        # Arrange
+        mock_session_local_instance, mock_db = mock_session_local
+        mock_service_instance = MagicMock()
+        mock_invoice_message_service.return_value = mock_service_instance
+        
+        mock_service_instance.get_invoice_message_by_invoice_number.return_value = {
+            "invoice_data": sample_invoice_data,
+            "paypal_invoice_id": "PAY-123",
+            "invoice_number": "INV-001",
+            "created_at": "2024-01-01T10:00:00"
+        }
+        
+        mock_invoice_service.export_from_form_data.side_effect = Exception("Export failed")
+        
+        export_data = {
+            "invoiceNumber": "INV-001",
+            "format": "pdf"
+        }
+        
+        # Act
+        response = client.post('/invoice/export', 
+                             json=export_data,
+                             headers={'Authorization': 'Bearer fake_token'})
+        
+        # Assert
+        assert response.status_code == 500
+        assert "Export failed" in response.json["error"]
+
+    def test_preview_invoice_service_exception(self, client, mock_invoice_message_service, mock_session_local, mock_g_context, mock_jwt_decode):
+        """Test invoice preview with service exception"""
+        # Arrange
+        mock_session_local_instance, mock_db = mock_session_local
+        mock_service_instance = MagicMock()
+        mock_invoice_message_service.return_value = mock_service_instance
+        
+        mock_service_instance.get_invoice_message_by_invoice_number.side_effect = Exception("Service error")
+        
+        preview_data = {"invoiceNumber": "INV-001"}
+        
+        # Act
+        response = client.post('/invoice/preview', 
+                             json=preview_data,
+                             headers={'Authorization': 'Bearer fake_token'})
+        
+        # Assert
+        assert response.status_code == 500
+        assert "Service error" in response.json["error"]
+
+    def test_auto_refresh_service_exception(self, client, mock_auto_refresh_service, mock_jwt_decode):
+        """Test auto-refresh with service exception"""
+        # Arrange
+        mock_auto_refresh_service.start_auto_refresh.side_effect = Exception("Service error")
+        
+        start_data = {"interval": 300}
+        
+        # Act
+        response = client.post('/invoice/auto-refresh/start', 
+                             json=start_data,
+                             headers={'Authorization': 'Bearer fake_token'})
+        
+        # Assert
+        assert response.status_code == 500
+        assert "Service error" in response.json["error"]

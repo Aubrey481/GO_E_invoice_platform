@@ -1,70 +1,94 @@
 from flask import Blueprint, request, jsonify
 from app.service.auth_service import AuthService
 from app.exceptions import ValidationError 
-from app.security.jwt_utils import create_access_token
+from app.utils.jwt_utils import create_access_token
 from flask import g
-from app.security.jwt_utils import token_required
+from app.utils.jwt_utils import token_required
 import re
+from app.exceptions import PasswordTooShortError, InvalidEmailError, IncorrectPasswordOrEmailError
+from app.data_access.user_repository import UserRepository
+from app.utils.password_utils import verify_password, hash_password
 
 auth_bp = Blueprint('auth', __name__)
-auth_service = AuthService()
+
+def get_auth_service():
+    return AuthService()
 
 # API: Sign up
 @auth_bp.route('/signup', methods=['POST'])
 def sign_up():
-    data = request.json or {}
-    email = data.get('email')
-    username = data.get('username')
-    password = data.get('password')
-    confirm_password = data.get('confirm_password')
+    try:
+        if not request.json:
+            return jsonify({'error': 'Request data is required'}), 400
+            
+        data = request.json
+        email = data.get('email')
+        username = data.get('username')
+        password = data.get('password')
+        confirm_password = data.get('confirm_password')
 
-    result = auth_service.sign_up(email, username, password, confirm_password)
-    return jsonify(result), 201
+        auth_service = get_auth_service()
+        result = auth_service.sign_up(email, username, password, confirm_password)
+        return jsonify(result), 201
+    except (ValidationError, PasswordTooShortError, InvalidEmailError) as e:
+        return jsonify({'error': str(e)}), 400
+    except Exception as e:
+        return jsonify({'error': 'An unexpected error occurred'}), 500
 
 # API: Log in
 @auth_bp.route('/login', methods=['POST'])
 def login():
-    data = request.json or {}
-    email = data.get('email')
-    password = data.get('password')
+    try:
+        if not request.json:
+            return jsonify({'error': 'Request data is required'}), 400
+            
+        data = request.json
+        email = data.get('email')
+        password = data.get('password')
 
-    result = auth_service.login(email, password)
-    if result.get('user_id'):
-        access_token = create_access_token({"user_id": result['user_id']})
-        return jsonify({
-            "access_token": access_token,
-            "user_id": result['user_id'],
-            "email": result['email'],
-            "username": result['username']
-        }), 200
-    return jsonify(result), 401
+        auth_service = get_auth_service()
+        result = auth_service.login(email, password)
+        if result.get('user_id'):
+            access_token = create_access_token({"user_id": result['user_id']})
+            return jsonify({
+                "access_token": access_token,
+                "user_id": result['user_id'],
+                "email": result['email'],
+                "username": result['username']
+            }), 200
+        return jsonify(result), 401
+    except IncorrectPasswordOrEmailError as e:
+        return jsonify({'error': str(e)}), 401
+    except Exception as e:
+        return jsonify({'error': 'An unexpected error occurred'}), 500
 
 @auth_bp.route('/change-password', methods=['POST'])
 @token_required
 def change_password():
-    data = request.json or {}
+    """Change user password"""
+    data = request.get_json()
     current_password = data.get('currentPassword')
     new_password = data.get('newPassword')
     confirm_password = data.get('confirmPassword')
-
+    
     if not current_password or not new_password or not confirm_password:
-        return jsonify({'error': 'All password fields are required'}), 400
+        return jsonify({'error': 'All fields are required'}), 400
     if new_password != confirm_password:
         return jsonify({'error': 'New passwords do not match'}), 400
     if len(new_password) < 6:
         return jsonify({'error': 'New password must be at least 6 characters'}), 400
 
     user_id = g.user_id
-    from app.data_access.user_repository import UserRepository
+    
     repo = UserRepository()
     user = repo.find_by_id(user_id)
     if not user:
         return jsonify({'error': 'User not found'}), 404
-    from app.security.password_utils import verify_password, hash_password
+    
     if not verify_password(current_password, user.hashed_password):
         return jsonify({'error': 'Current password is incorrect'}), 400
     user.hashed_password = hash_password(new_password)
-    repo.update_user(user)
+    repo.update_user_object(user)
     return jsonify({'message': 'Password updated successfully!'})
 
 @auth_bp.route('/notification-email', methods=['GET'])
@@ -73,7 +97,7 @@ def get_notification_email():
     """Get user's notification email preference"""
     try:
         user_id = g.user_id
-        from app.data_access.user_repository import UserRepository
+        
         repo = UserRepository()
         notification_email = repo.get_notification_email(user_id)
         
@@ -103,7 +127,7 @@ def update_notification_email():
         if not re.match(email_regex, notification_email):
             return jsonify({'error': 'Invalid email format'}), 400
         
-        from app.data_access.user_repository import UserRepository
+        
         repo = UserRepository()
         updated_user = repo.update_notification_email(user_id, notification_email)
         
@@ -138,7 +162,7 @@ def test_notification():
         if not re.match(email_regex, notification_email):
             return jsonify({'error': 'Invalid email format'}), 400
         
-        # For now, just log the test notification (since we don't have real email service)
+        # log the test notification
         print(f"📧 TEST NOTIFICATION: Would send to {notification_email}")
         print(f"   User ID: {user_id}")
         print(f"   Test Invoice: TEST-001")

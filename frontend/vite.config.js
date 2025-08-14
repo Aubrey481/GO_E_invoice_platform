@@ -5,19 +5,19 @@ import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
 import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 
+// Check if it's test environment
 const isTest = !!process.env.VITEST
 
 export default defineConfig({
   plugins: [
-    vue(),
+    vue(), 
     AutoImport({
-      resolvers: [ElementPlusResolver()],
+      resolvers: [ElementPlusResolver()], 
     }),
     Components({
       resolvers: [
         ElementPlusResolver({
-          // 测试里不自动注入样式（避免额外 scss 引入）
-          importStyle: isTest ? false : 'sass',
+          importStyle: isTest ? false : 'sass', 
         }),
       ],
     }),
@@ -25,7 +25,7 @@ export default defineConfig({
   css: {
     preprocessorOptions: {
       scss: {
-        // 关键：测试时不要把你的全局 index.scss 强插进来
+        // Import global SCSS style 
         additionalData: isTest ? '' : '@use "@/assets/css/index.scss" as *;',
       },
     },
@@ -37,8 +37,6 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/tests/setup.js'],
-
-    // 关键：让 Vitest 处理 CSS，且把 element-plus 走 Vite 的打包链
     css: true,
     deps: {
       inline: ['element-plus'],

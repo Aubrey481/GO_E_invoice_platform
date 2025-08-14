@@ -1,13 +1,15 @@
 <template>
   <div class="signup-wrapper">
-    <!-- LOGO 图片区域 -->
+    <!-- Logo image area -->
     <img :src="logo" alt="Logo" style="width: 100px; height: 100px; object-fit: contain; margin-bottom: 50px;" />
-    <!-- <h1 class="page-title">Welcome to GO E-INVOICE</h1> -->
+    <!-- Page title -->
     <h2 class="page-title">Let's get started!</h2>
 
+    <!-- Signup form container -->
     <div class="signup-container">
       <h2>Register</h2>
 
+      <!--  Element Plus form -->
       <el-form
         ref="signupForm"
         :model="form"
@@ -15,6 +17,7 @@
         label-position="top"
         class="signup-form"
       >
+        <!-- Email input -->
         <el-form-item label="Email:" prop="email">
           <el-input
             v-model="form.email"
@@ -22,6 +25,7 @@
           />
         </el-form-item>
 
+        <!-- Username input -->
         <el-form-item label="Username:" prop="username">
           <el-input
             v-model="form.username"
@@ -29,6 +33,7 @@
           />
         </el-form-item>
 
+        <!-- Password input -->
         <el-form-item label="Password:" prop="password">
           <el-input
             v-model="form.password"
@@ -37,6 +42,7 @@
           />
         </el-form-item>
 
+        <!-- Confirm password input -->
         <el-form-item label="Confirm Password:" prop="confirmPassword">
           <el-input
             v-model="form.confirmPassword"
@@ -45,6 +51,7 @@
           />
         </el-form-item>
 
+        <!--  Form footer buttons -->
         <div class="form-footer">
           <el-button type="text" @click="goToLogin">Back to login</el-button>
           <el-button type="primary" @click="handleSignup">Register</el-button>
@@ -55,15 +62,19 @@
 </template>
 
 <script setup>
+// Vue API / Vue API
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus' 
 import logo from '@/assets/imgs/logo.png'
 
+// Router instance
 const router = useRouter()
 
+// Form reference
 const signupForm = ref(null)
 
+// Form data
 const form = ref({
   email: '',
   username: '',
@@ -71,6 +82,7 @@ const form = ref({
   confirmPassword: ''
 })
 
+// Form validation rules
 const rules = {
   email: [
     { required: true, message: 'Please enter email', trigger: 'blur' }
@@ -101,6 +113,7 @@ const rules = {
   ]
 }
 
+// Signup handler
 const handleSignup = () => {
   signupForm.value.validate(async (valid) => {
     if (valid) {
@@ -116,15 +129,16 @@ const handleSignup = () => {
       })
 
       if (res.ok) {
-        // ✅ 调用 Element Plus 的 ElMessage 弹窗
+        // Success message
         ElMessage({
           message: 'Register success!',
           type: 'success',
           duration: 2000
         })
-        // 2 秒后跳转回登录页
+        // Redirect after 2 seconds
         setTimeout(() => router.push('/login'), 2000)
       } else {
+        // Error message
         ElMessage({
           message: 'Register failed. Please try again.',
           type: 'error'
@@ -134,12 +148,14 @@ const handleSignup = () => {
   })
 }
 
+//  Go to login page
 const goToLogin = () => {
   router.push('/login')
 }
 </script>
 
 <style scoped>
+/*  Page wrapper */
 .signup-wrapper {
   background-color: #DBF4FF;
   min-height: 100vh;
@@ -150,6 +166,7 @@ const goToLogin = () => {
   justify-content: center;
 }
 
+/* Page title */
 .page-title {
   font-size: 40px;
   font-weight: bold;
@@ -157,6 +174,7 @@ const goToLogin = () => {
   margin-top: -40px;
 }
 
+/* Signup form container */
 .signup-container {
   max-width: 400px;
   width: 100%;
@@ -167,6 +185,7 @@ const goToLogin = () => {
   text-align: center;
 }
 
+/* Form styles */
 .signup-form {
   text-align: left;
 }
@@ -175,6 +194,7 @@ h2 {
   margin-bottom: 20px;
 }
 
+/*  Form footer */
 .form-footer {
   margin-top: 20px;
   display: flex;

@@ -2,7 +2,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import UserInfo from '@/views/UserInfo.vue'
 
-// ===== hoisted spies（Vitest 对模块 mock 要求提前定义）=====
+// Hoisted spies 
 const { elMessageSpy, confirmSpy } = vi.hoisted(() => {
   const msg = Object.assign(vi.fn(), {
     success: vi.fn(),
@@ -10,12 +10,11 @@ const { elMessageSpy, confirmSpy } = vi.hoisted(() => {
     warning: vi.fn(),
     info: vi.fn(),
   })
-  // 默认返回 Promise.resolve()；测试中可按需覆盖
-  const confirm = vi.fn(() => Promise.resolve())
+  const confirm = vi.fn(() => Promise.resolve()) // default: resolved
   return { elMessageSpy: msg, confirmSpy: confirm }
 })
 
-// ===== mock Element Plus（保留真实模块，覆盖消息和确认框）=====
+// Mock Element Plus (keep real, override message & confirm)
 vi.mock('element-plus', async () => {
   const actual = await vi.importActual('element-plus')
   return { ...actual, ElMessage: elMessageSpy, ElMessageBox: { confirm: confirmSpy } }
@@ -30,19 +29,19 @@ describe('UserInfo.vue — Unit test + Integration test', () => {
 
   const mountComponent = () =>
     mount(UserInfo, {
-      attachTo: document.body, // 挂载到 document.body 以便对话框/输入框正常渲染
+      attachTo: document.body, 
     })
 
   beforeEach(() => {
     vi.useFakeTimers()
-    // 默认设置 localStorage 模拟已登录用户
+    // mock logged-in user
     localStorage.setItem('userInfo', JSON.stringify({ email: 'u@demo.com', username: 'demo' }))
     localStorage.setItem('access_token', 'ACCESS_TOKEN')
     elMessageSpy.mockClear()
     elMessageSpy.success.mockClear()
     elMessageSpy.error.mockClear()
     confirmSpy.mockClear()
-    // 默认 fetch mock（每个测试可单独覆盖）
+    // default fetch mock
     fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,
       json: async () => ({ message: 'ok', success: true }),
@@ -55,20 +54,20 @@ describe('UserInfo.vue — Unit test + Integration test', () => {
     vi.useRealTimers()
   })
 
-  // ---------- Unit test: load from localStorage on mount ----------
+  // Load user info from localStorage
   it('loads user info from localStorage on mount and renders disabled inputs', async () => {
     const wrapper = mountComponent()
     await flushPromises()
 
     const inputs = wrapper.findAll('input')
-    // 0: Email, 1: Username（模板中这两个是禁用的）
+    // 0: Email, 1: Username
     expect(inputs[0].element.value).toBe('u@demo.com')
     expect(inputs[0].attributes('disabled')).toBeDefined()
     expect(inputs[1].element.value).toBe('demo')
     expect(inputs[1].attributes('disabled')).toBeDefined()
   })
 
-  // ---------- Unit test: mount without login ----------
+  // Show error if not logged in
   it('shows error when not logged in (no userInfo in localStorage)', async () => {
     localStorage.clear()
     const wrapper = mountComponent()
@@ -77,7 +76,6 @@ describe('UserInfo.vue — Unit test + Integration test', () => {
     wrapper.unmount()
   })
 
-  // ---------- Unit test: open/close password dialog via methods ----------
   it('opens password dialog and resets form; closes and resets on cancel', async () => {
     const wrapper = mountComponent()
     const s = wrapper.vm.$.setupState
@@ -125,7 +123,7 @@ describe('UserInfo.vue — Unit test + Integration test', () => {
     expect(s.passwordDialogVisible).toBe(true)
   })
 
-  // ---------- Integration test: changePassword success ----------
+  // Change password success
   it('changePassword: calls API after validation, shows success, closes and resets form', async () => {
     const wrapper = mountComponent()
     const s = wrapper.vm.$.setupState
@@ -152,12 +150,11 @@ describe('UserInfo.vue — Unit test + Integration test', () => {
     )
 
     const p = s.changePassword()
-    await flushPromises() // let validate() execute and return
+    await flushPromises() 
     resolveFetch()
     await p
     await flushPromises()
 
-    // Directly assert on final behavior instead of forcing validate call assertion
     expect(fetchSpy).toHaveBeenCalledWith('http://localhost:5020/change-password', expect.objectContaining({
       method: 'POST',
       headers: expect.objectContaining({
@@ -177,7 +174,7 @@ describe('UserInfo.vue — Unit test + Integration test', () => {
     expect(s.passwordForm.confirmPassword).toBe('')
   })
 
-  // ---------- Integration test: changePassword server error ----------
+  // Change password failure
   it('changePassword: shows error when API returns not ok', async () => {
     const wrapper = mountComponent()
     const s = wrapper.vm.$.setupState
@@ -216,6 +213,7 @@ describe('UserInfo.vue — Unit test + Integration test', () => {
     expect(s.emailForm.notification_email).toBe('')
   })
 
+  // Confirm prompt when closing email dialog
   it('handleEmailDialogClose uses confirm box', async () => {
     const wrapper = mountComponent()
     const s = wrapper.vm.$.setupState
@@ -235,7 +233,7 @@ describe('UserInfo.vue — Unit test + Integration test', () => {
     expect(s.emailDialogVisible).toBe(true)
   })
 
-  // ---------- Integration test: changeEmail success ----------
+  // Change email success
   it('changeEmail: calls API after validation, shows success, closes and resets form', async () => {
     const wrapper = mountComponent()
     const s = wrapper.vm.$.setupState
@@ -272,7 +270,7 @@ describe('UserInfo.vue — Unit test + Integration test', () => {
     expect(s.emailForm.notification_email).toBe('')
   })
 
-  // ---------- Integration test: changeEmail API returns success=false ----------
+  // Change email returns success=false
   it('changeEmail: shows error when API returns success=false', async () => {
     const wrapper = mountComponent()
     const s = wrapper.vm.$.setupState
@@ -290,7 +288,7 @@ describe('UserInfo.vue — Unit test + Integration test', () => {
     expect(s.emailDialogVisible).toBe(true) // Keep open on error
   })
 
-  // ---------- Unit test: no API call when email validation fails ----------
+  // No API call when email validation fails
   it('does not call API when email validation fails', async () => {
     const wrapper = mountComponent()
     const s = wrapper.vm.$.setupState
@@ -305,7 +303,7 @@ describe('UserInfo.vue — Unit test + Integration test', () => {
     expect(elMessageSpy.error).toHaveBeenCalledWith(expect.stringContaining('Email update failed'))
   })
 
-  // ---------- Unit test: password confirm rule (validator) ----------
+  // Password confirm rule
   it('returns error when confirm password does not match new password', async () => {
     const wrapper = mountComponent()
     const s = wrapper.vm.$.setupState

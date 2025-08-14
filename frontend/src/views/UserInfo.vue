@@ -1,32 +1,38 @@
 <template>
   <div class="user-info-page">
+    <!--  Page title -->
     <h2 class="title">User Information</h2>
 
+    <!--  User info card -->
     <el-card class="info-card" shadow="hover">
       <el-form :model="form" label-width="120px" class="info-form">
+        <!-- Email (read-only) -->
         <el-form-item label="Email">
           <el-input v-model="form.email" disabled />
         </el-form-item>
 
+        <!-- Username (read-only) -->
         <el-form-item label="Username">
           <el-input v-model="form.username" disabled />
         </el-form-item>
 
+        <!-- Action buttons -->
         <el-form-item class="button-group">
           <div class="button-wrapper">
+            <!--  Change password button -->
             <el-button type="warning" @click="showPasswordDialog">
               Modify Password
             </el-button>
+            <!--  Change notification email button -->
             <el-button type="primary" @click="showEmailDialog">
               Modify Notification Email
             </el-button>
           </div>
         </el-form-item>
-
       </el-form>
     </el-card>
 
-    <!-- 修改密码弹窗 -->
+    <!--  Change password dialog -->
     <el-dialog
       v-model="passwordDialogVisible"
       title="Change Password"
@@ -39,6 +45,7 @@
         ref="passwordFormRef"
         label-width="120px"
       >
+        <!-- Current password -->
         <el-form-item label="Current Password" prop="currentPassword">
           <el-input
             v-model="passwordForm.currentPassword"
@@ -48,6 +55,7 @@
           />
         </el-form-item>
 
+        <!--  New password -->
         <el-form-item label="New Password" prop="newPassword">
           <el-input
             v-model="passwordForm.newPassword"
@@ -57,6 +65,7 @@
           />
         </el-form-item>
 
+        <!-- Confirm new password -->
         <el-form-item label="Confirm Password" prop="confirmPassword">
           <el-input
             v-model="passwordForm.confirmPassword"
@@ -65,6 +74,7 @@
             placeholder="Confirm new password"
           />
         </el-form-item>
+        <!--  Dialog footer buttons -->
         <el-form-item>
           <el-button @click="cancelPasswordChange">Cancel</el-button>
           <el-button type="primary" @click="changePassword" :loading="isChangingPassword">Confirm</el-button>
@@ -72,7 +82,7 @@
       </el-form>
     </el-dialog>
 
-    <!-- 修改邮箱弹窗 -->
+    <!-- Change email dialog -->
     <el-dialog
       v-model="emailDialogVisible"
       title="Change Email"
@@ -85,12 +95,14 @@
         ref="emailFormRef"
         label-width="120px"
       >
+        <!-- Current notification email -->
         <el-form-item>
           <span style="font-size: 14px; color: #606266;">
             Current notification email: <strong>{{ form.email }}</strong>
           </span>
         </el-form-item>
 
+        <!-- New email input -->
         <el-form-item label="New Email" prop="notification_email">
           <el-input
             v-model="emailForm.notification_email"
@@ -98,33 +110,35 @@
           />
         </el-form-item>
 
+        <!-- Hint text -->
         <el-form-item>
           <div style="font-size: 13px; color: #e90d27; margin-top: -10px;">
             * The new email is only used for receiving invoice refresh notifications, NOT for login.
           </div>
         </el-form-item>
 
+        <!-- Dialog footer buttons -->
         <el-form-item>
           <el-button @click="cancelEmailChange">Cancel</el-button>
           <el-button type="primary" @click="changeEmail" :loading="isChangingEmail">Confirm</el-button>
         </el-form-item>
       </el-form>
     </el-dialog>
-
   </div>
 </template>
 
 <script setup>
+
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
-// 表单数据
+// User info form data
 const form = reactive({
   email: '',
   username: ''
 })
 
-// 修改密码部分
+/* =====  Change password logic ===== */
 const passwordDialogVisible = ref(false)
 const passwordFormRef = ref(null)
 const isChangingPassword = ref(false)
@@ -134,6 +148,7 @@ const passwordForm = reactive({
   confirmPassword: ''
 })
 
+//  Password form validation rules
 const passwordRules = {
   currentPassword: [
     { required: true, message: 'Please enter the current password', trigger: 'blur' }
@@ -220,8 +235,7 @@ const changePassword = async () => {
     isChangingPassword.value = false
   }
 }
-
-// 修改邮箱部分
+// Modify the email section
 const emailDialogVisible = ref(false)
 const emailFormRef = ref(null)
 const isChangingEmail = ref(false)
@@ -229,7 +243,7 @@ const isChangingEmail = ref(false)
 const emailForm = reactive({
   notification_email: ''
 })
-
+//  Email form validation rules
 const emailRules = {
   notification_email: [
     { required: true, message: 'Please enter a new email', trigger: 'blur' },
@@ -240,17 +254,17 @@ const emailRules = {
     }
   ]
 }
-
-const showEmailDialog = () => {
+ // Show email dialog
+ const showEmailDialog = () => {
   emailDialogVisible.value = true
   resetEmailForm()
 }
-
+//  Cancel change email
 const cancelEmailChange = () => {
   emailDialogVisible.value = false
   resetEmailForm()
 }
-
+// Confirm before close
 const handleEmailDialogClose = () => {
   ElMessageBox.confirm(
     'Are you sure you want to close the email modification window?',
@@ -265,12 +279,13 @@ const handleEmailDialogClose = () => {
     resetEmailForm()
   }).catch(() => {})
 }
-
-const resetEmailForm = () => {
+ //  Reset email form
+ const resetEmailForm = () => {
   emailForm.notification_email = ''
   if (emailFormRef.value) emailFormRef.value.clearValidate()
 }
 
+// Submit email change
 const changeEmail = async () => {
   if (!emailFormRef.value) return
   try {
@@ -301,7 +316,7 @@ const changeEmail = async () => {
   }
 }
 
-// 页面加载时从 localStorage 加载用户信息
+// Load user info on mount
 onMounted(() => {
   const userStr = localStorage.getItem('userInfo')
   if (userStr) {

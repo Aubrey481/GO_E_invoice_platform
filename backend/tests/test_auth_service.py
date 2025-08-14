@@ -1,201 +1,358 @@
 import pytest
-from unittest.mock import Mock, patch
+from unittest.mock import patch, MagicMock
 from app.service.auth_service import AuthService
-from app.exceptions import ValidationError, IncorrectPasswordOrEmailError, PasswordTooShortError, InvalidEmailError
+from app.exceptions import (
+    IncorrectPasswordOrEmailError, 
+    ValidationError, 
+    PasswordTooShortError, 
+    InvalidEmailError
+)
 
 
 class TestAuthService:
     """Test cases for AuthService"""
     
-    def setup_method(self):
-        """Setup test data"""
-        self.auth_service = AuthService()
-        self.valid_email = 'test@example.com'
-        self.valid_username = 'testuser'
-        self.valid_password = 'password123'
+    @pytest.fixture
+    def auth_service(self):
+        """Create AuthService instance for testing"""
+        return AuthService()
     
-    @patch('app.service.auth_service.UserRepository')
-    def test_sign_up_success(self, mock_repo_class):
+    @pytest.fixture
+    def mock_user_repository(self):
+        """Mock user repository"""
+        with patch('app.service.auth_service.UserRepository') as mock:
+            yield mock
+    
+    @pytest.fixture
+    def mock_password_utils(self):
+        """Mock password utilities"""
+        with patch('app.service.auth_service.hash_password') as mock_hash, \
+             patch('app.service.auth_service.verify_password') as mock_verify, \
+             patch('app.service.auth_service.is_valid_email') as mock_valid_email:
+            yield mock_hash, mock_verify, mock_valid_email
+    
+    @pytest.fixture
+    def sample_user_data(self):
+        """Sample user data for testing"""
+        return {
+            "id": 1,
+            "email": "test@example.com",
+            "username": "testuser",
+            "hashed_password": "hashed_password_123",
+            "notification_email": "test@example.com"
+        }
+
+    def test_sign_up_success(self, auth_service, mock_user_repository, mock_password_utils):
         """Test successful user signup"""
-        # Mock repository
-        mock_repo = Mock()
-        mock_repo_class.return_value = mock_repo
-        mock_repo.find_by_email.return_value = None  # User doesn't exist
+        # Arrange
+        mock_hash, mock_verify, mock_valid_email = mock_password_utils
+        mock_repo_instance = MagicMock()
         
-        # Mock user creation
-        mock_user = Mock()
-        mock_user.id = 1
-        mock_user.notification_email = 'test@example.com'
-        mock_repo.save_user.return_value = mock_user
+        # Patch the instance attribute
+        auth_service.repo = mock_repo_instance
         
-        # Test
-        result = self.auth_service.sign_up(
-            self.valid_email,
-            self.valid_username,
-            self.valid_password,
-            self.valid_password
+        mock_valid_email.return_value = True
+        mock_hash.return_value = "hashed_password_123"
+        mock_repo_instance.find_by_email.return_value = None
+        mock_repo_instance.save_user.return_value = MagicMock(
+            id=1, notification_email="test@example.com"
         )
         
-        # Assertions
-        assert result['message'] == 'User created successfully'
-        assert result['user_id'] == 1
-        assert result['notification_email'] == 'test@example.com'
-        assert 'note' in result
+        # Act
+        result = auth_service.sign_up(
+            email="test@example.com",
+            username="testuser",
+            password="password123",
+            confirm_password="password123"
+        )
         
-        # Verify repository was called
-        mock_repo.find_by_email.assert_called_once_with(self.valid_email)
-        mock_repo.save_user.assert_called_once()
-    
-    @patch('app.service.auth_service.UserRepository')
-    def test_sign_up_email_already_exists(self, mock_repo_class):
-        """Test signup with existing email"""
-        # Mock repository
-        mock_repo = Mock()
-        mock_repo_class.return_value = mock_repo
-        mock_repo.find_by_email.return_value = Mock()  # User exists
+        # Assert
+        assert result["message"] == "User created successfully"
+        assert result["user_id"] == 1
+        assert result["notification_email"] == "test@example.com"
+        assert "note" in result
+        mock_repo_instance.find_by_email.assert_called_once_with("test@example.com")
+        mock_repo_instance.save_user.assert_called_once()
+        mock_hash.assert_called_once_with("password123")
+
+    def test_sign_up_missing_email(self, auth_service):
+        """Test signup with missing email"""
+        # Act & Assert
+        with pytest.raises(ValidationError, match="Email is required"):
+            auth_service.sign_up(
+                email=None,
+                username="testuser",
+                password="password123",
+                confirm_password="password123"
+            )
+
+    def test_sign_up_missing_username(self, auth_service):
+        """Test signup with missing username"""
+        # Act & Assert
+        with pytest.raises(ValidationError, match="Username is required"):
+            auth_service.sign_up(
+                email="test@example.com",
+                username=None,
+                password="password123",
+                confirm_password="password123"
+            )
+
+    def test_sign_up_missing_password(self, auth_service):
+        """Test signup with missing password"""
+        # Act & Assert
+        with pytest.raises(ValidationError, match="Password is required"):
+            auth_service.sign_up(
+                email="test@example.com",
+                username="testuser",
+                password=None,
+                confirm_password="password123"
+            )
+
+    def test_sign_up_missing_confirm_password(self, auth_service):
+        """Test signup with missing confirm password"""
+        # Act & Assert
+        with pytest.raises(ValidationError, match="Password confirmation is required"):
+            auth_service.sign_up(
+                email="test@example.com",
+                username="testuser",
+                password="password123",
+                confirm_password=None
+            )
+
+    def test_sign_up_email_already_registered(self, auth_service, mock_user_repository):
+        """Test signup with already registered email"""
+        # Arrange
+        mock_repo_instance = MagicMock()
+        auth_service.repo = mock_repo_instance
+        mock_repo_instance.find_by_email.return_value = MagicMock()
         
-        # Test
+        # Act & Assert
         with pytest.raises(ValidationError, match="Email already registered"):
-            self.auth_service.sign_up(
-                self.valid_email,
-                self.valid_username,
-                self.valid_password,
-                self.valid_password
+            auth_service.sign_up(
+                email="existing@example.com",
+                username="testuser",
+                password="password123",
+                confirm_password="password123"
             )
-    
-    def test_sign_up_invalid_email(self):
-        """Test signup with invalid email"""
-        invalid_emails = [
-            'invalid-email',
-            'test@',
-            '@example.com',
-            'test..test@example.com',
-            ''
-        ]
+
+    def test_sign_up_invalid_email(self, auth_service, mock_user_repository, mock_password_utils):
+        """Test signup with invalid email format"""
+        # Arrange
+        mock_hash, mock_verify, mock_valid_email = mock_password_utils
+        mock_repo_instance = MagicMock()
+        auth_service.repo = mock_repo_instance
         
-        for email in invalid_emails:
-            with pytest.raises(InvalidEmailError):
-                self.auth_service.sign_up(
-                    email,
-                    self.valid_username,
-                    self.valid_password,
-                    self.valid_password
-                )
-    
-    def test_sign_up_invalid_username(self):
-        """Test signup with invalid username"""
-        # Test empty username
-        with pytest.raises(ValidationError, match="Username is required"):
-            self.auth_service.sign_up(
-                self.valid_email,
-                '',
-                self.valid_password,
-                self.valid_password
-            )
+        mock_repo_instance.find_by_email.return_value = None
+        mock_valid_email.return_value = False
         
-        # Test username too long
-        long_username = 'a' * 16
-        with pytest.raises(ValidationError, match="Username is required"):
-            self.auth_service.sign_up(
-                self.valid_email,
-                long_username,
-                self.valid_password,
-                self.valid_password
+        # Act & Assert
+        with pytest.raises(InvalidEmailError):
+            auth_service.sign_up(
+                email="invalid-email",
+                username="testuser",
+                password="password123",
+                confirm_password="password123"
             )
-    
-    def test_sign_up_password_too_short(self):
+
+    def test_sign_up_username_too_long(self, auth_service, mock_user_repository, mock_password_utils):
+        """Test signup with username too long"""
+        # Arrange
+        mock_hash, mock_verify, mock_valid_email = mock_password_utils
+        mock_repo_instance = MagicMock()
+        auth_service.repo = mock_repo_instance
+        
+        mock_repo_instance.find_by_email.return_value = None
+        mock_valid_email.return_value = True
+        
+        # Act & Assert
+        with pytest.raises(ValidationError, match="Username must be less than 15 characters"):
+            auth_service.sign_up(
+                email="test@example.com",
+                username="verylongusername123",
+                password="password123",
+                confirm_password="password123"
+            )
+
+    def test_sign_up_password_too_short(self, auth_service, mock_user_repository, mock_password_utils):
         """Test signup with password too short"""
-        short_password = '123'
+        # Arrange
+        mock_hash, mock_verify, mock_valid_email = mock_password_utils
+        mock_repo_instance = MagicMock()
+        auth_service.repo = mock_repo_instance
         
+        mock_repo_instance.find_by_email.return_value = None
+        mock_valid_email.return_value = True
+        
+        # Act & Assert
         with pytest.raises(PasswordTooShortError):
-            self.auth_service.sign_up(
-                self.valid_email,
-                self.valid_username,
-                short_password,
-                short_password
+            auth_service.sign_up(
+                email="test@example.com",
+                username="testuser",
+                password="123",
+                confirm_password="123"
             )
-    
-    def test_sign_up_password_mismatch(self):
-        """Test signup with password mismatch"""
+
+    def test_sign_up_passwords_dont_match(self, auth_service, mock_user_repository, mock_password_utils):
+        """Test signup with mismatched passwords"""
+        # Arrange
+        mock_hash, mock_verify, mock_valid_email = mock_password_utils
+        mock_repo_instance = MagicMock()
+        auth_service.repo = mock_repo_instance
+        
+        mock_repo_instance.find_by_email.return_value = None
+        mock_valid_email.return_value = True
+        
+        # Act & Assert
         with pytest.raises(ValidationError, match="Passwords do not match"):
-            self.auth_service.sign_up(
-                self.valid_email,
-                self.valid_username,
-                self.valid_password,
-                'different_password'
+            auth_service.sign_up(
+                email="test@example.com",
+                username="testuser",
+                password="password123",
+                confirm_password="differentpassword"
             )
-    
-    @patch('app.service.auth_service.UserRepository')
-    def test_login_success(self, mock_repo_class):
+
+    def test_login_success(self, auth_service, mock_user_repository, mock_password_utils):
         """Test successful login"""
-        # Mock repository
-        mock_repo = Mock()
-        mock_repo_class.return_value = mock_repo
+        # Arrange
+        mock_hash, mock_verify, mock_valid_email = mock_password_utils
+        mock_repo_instance = MagicMock()
+        auth_service.repo = mock_repo_instance
         
-        # Mock user
-        mock_user = Mock()
-        mock_user.id = 1
-        mock_user.email = self.valid_email
-        mock_user.username = self.valid_username
-        mock_user.hashed_password = 'hashed_password'
-        mock_repo.find_by_email.return_value = mock_user
+        mock_user = MagicMock(
+            id=1,
+            email="test@example.com",
+            username="testuser",
+            hashed_password="hashed_password_123"
+        )
+        mock_repo_instance.find_by_email.return_value = mock_user
+        mock_verify.return_value = True
         
-        # Mock password verification
-        with patch('app.service.auth_service.verify_password') as mock_verify:
-            mock_verify.return_value = True
-            
-            # Test
-            result = self.auth_service.login(self.valid_email, self.valid_password)
-            
-            # Assertions
-            assert result['message'] == 'Login successful'
-            assert result['user_id'] == 1
-            assert result['email'] == self.valid_email
-            assert result['username'] == self.valid_username
-            
-            # Verify repository and verification were called
-            mock_repo.find_by_email.assert_called_once_with(self.valid_email)
-            mock_verify.assert_called_once_with(self.valid_password, 'hashed_password')
-    
-    @patch('app.service.auth_service.UserRepository')
-    def test_login_user_not_found(self, mock_repo_class):
+        # Act
+        result = auth_service.login(
+            email="test@example.com",
+            password="password123"
+        )
+        
+        # Assert
+        assert result["message"] == "Login successful"
+        assert result["user_id"] == 1
+        assert result["email"] == "test@example.com"
+        assert result["username"] == "testuser"
+        mock_repo_instance.find_by_email.assert_called_once_with("test@example.com")
+        mock_verify.assert_called_once_with("password123", "hashed_password_123")
+
+    def test_login_missing_email(self, auth_service):
+        """Test login with missing email"""
+        # Act & Assert
+        with pytest.raises(ValidationError, match="Email is required"):
+            auth_service.login(email=None, password="password123")
+
+    def test_login_missing_password(self, auth_service):
+        """Test login with missing password"""
+        # Act & Assert
+        with pytest.raises(ValidationError, match="Password is required"):
+            auth_service.login(email="test@example.com", password=None)
+
+    def test_login_user_not_found(self, auth_service, mock_user_repository):
         """Test login with non-existent user"""
-        # Mock repository
-        mock_repo = Mock()
-        mock_repo_class.return_value = mock_repo
-        mock_repo.find_by_email.return_value = None
+        # Arrange
+        mock_repo_instance = MagicMock()
+        auth_service.repo = mock_repo_instance
+        mock_repo_instance.find_by_email.return_value = None
         
-        # Test
+        # Act & Assert
         with pytest.raises(IncorrectPasswordOrEmailError, match="Incorrect email or password"):
-            self.auth_service.login(self.valid_email, self.valid_password)
-    
-    @patch('app.service.auth_service.UserRepository')
-    def test_login_wrong_password(self, mock_repo_class):
-        """Test login with wrong password"""
-        # Mock repository
-        mock_repo = Mock()
-        mock_repo_class.return_value = mock_repo
+            auth_service.login(
+                email="nonexistent@example.com",
+                password="password123"
+            )
+
+    def test_login_incorrect_password(self, auth_service, mock_user_repository, mock_password_utils):
+        """Test login with incorrect password"""
+        # Arrange
+        mock_hash, mock_verify, mock_valid_email = mock_password_utils
+        mock_repo_instance = MagicMock()
+        auth_service.repo = mock_repo_instance
         
-        # Mock user
-        mock_user = Mock()
-        mock_user.hashed_password = 'hashed_password'
-        mock_repo.find_by_email.return_value = mock_user
+        mock_user = MagicMock(
+            id=1,
+            email="test@example.com",
+            username="testuser",
+            hashed_password="hashed_password_123"
+        )
+        mock_repo_instance.find_by_email.return_value = mock_user
+        mock_verify.return_value = False
         
-        # Mock password verification
-        with patch('app.service.auth_service.verify_password') as mock_verify:
-            mock_verify.return_value = False
-            
-            # Test
-            with pytest.raises(IncorrectPasswordOrEmailError, match="Incorrect email or password"):
-                self.auth_service.login(self.valid_email, self.valid_password)
-    
-    def test_login_empty_credentials(self):
-        """Test login with empty credentials"""
-        with pytest.raises(IncorrectPasswordOrEmailError):
-            self.auth_service.login('', '')
+        # Act & Assert
+        with pytest.raises(IncorrectPasswordOrEmailError, match="Incorrect email or password"):
+            auth_service.login(
+                email="test@example.com",
+                password="wrongpassword"
+            )
+
+    def test_sign_up_edge_case_empty_strings(self, auth_service):
+        """Test signup with empty string inputs"""
+        # Act & Assert
+        with pytest.raises(ValidationError, match="Email is required"):
+            auth_service.sign_up(
+                email="",
+                username="testuser",
+                password="password123",
+                confirm_password="password123"
+            )
+
+    def test_login_edge_case_empty_strings(self, auth_service):
+        """Test login with empty string inputs"""
+        # Act & Assert
+        with pytest.raises(ValidationError, match="Email is required"):
+            auth_service.login(email="", password="password123")
+
+    def test_sign_up_username_exactly_15_chars(self, auth_service, mock_user_repository, mock_password_utils):
+        """Test signup with username exactly 15 characters (should pass)"""
+        # Arrange
+        mock_hash, mock_verify, mock_valid_email = mock_password_utils
+        mock_repo_instance = MagicMock()
+        auth_service.repo = mock_repo_instance
         
-        with pytest.raises(IncorrectPasswordOrEmailError):
-            self.auth_service.login(self.valid_email, '')
+        mock_repo_instance.find_by_email.return_value = None
+        mock_valid_email.return_value = True
+        mock_hash.return_value = "hashed_password_123"
+        mock_repo_instance.save_user.return_value = MagicMock(
+            id=1, notification_email="test@example.com"
+        )
         
-        with pytest.raises(IncorrectPasswordOrEmailError):
-            self.auth_service.login('', self.valid_password) 
+        # Act
+        result = auth_service.sign_up(
+            email="test@example.com",
+            username="123456789012345",  # Exactly 15 characters
+            password="password123",
+            confirm_password="password123"
+        )
+        
+        # Assert
+        assert result["message"] == "User created successfully"
+
+    def test_sign_up_password_exactly_6_chars(self, auth_service, mock_user_repository, mock_password_utils):
+        """Test signup with password exactly 6 characters (should pass)"""
+        # Arrange
+        mock_hash, mock_verify, mock_valid_email = mock_password_utils
+        mock_repo_instance = MagicMock()
+        auth_service.repo = mock_repo_instance
+        
+        mock_repo_instance.find_by_email.return_value = None
+        mock_valid_email.return_value = True
+        mock_hash.return_value = "hashed_password_123"
+        mock_repo_instance.save_user.return_value = MagicMock(
+            id=1, notification_email="test@example.com"
+        )
+        
+        # Act
+        result = auth_service.sign_up(
+            email="test@example.com",
+            username="testuser",
+            password="123456",  # Exactly 6 characters
+            confirm_password="123456"
+        )
+        
+        # Assert
+        assert result["message"] == "User created successfully"

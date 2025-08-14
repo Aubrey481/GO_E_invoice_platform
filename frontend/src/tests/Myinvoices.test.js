@@ -28,7 +28,7 @@ vi.mock('element-plus', async () => {
 // ================== Test helpers & globals ==================
 const makeInvoice = (overrides = {}) => ({
   invoice_number: overrides.invoice_number ?? '001',
-  invoiceNumber: overrides.invoiceNumber ?? '001', // some APIs return this key
+  invoiceNumber: overrides.invoiceNumber ?? '001',
   preview_data: overrides.preview_data ?? {
     invoice_number: '001',
     issue_date: '2025-08-09',
@@ -48,12 +48,13 @@ const makeInvoice = (overrides = {}) => ({
   status: overrides.status ?? 'DRAFT',
 })
 
+// Find button 
 const findButtonByText = (wrapper, text) =>
   wrapper.findAll('button').find(b => b.text().trim() === text)
 
 const rowsSelector = '.el-table__body-wrapper tbody tr'
 
-// LocalStorage mock
+// Mock localStorage
 const localStorageMock = (() => {
   const store = new Map([
     ['access_token', 'token-abc'],
@@ -76,14 +77,11 @@ let appendChildSpy, removeChildSpy, clickSpy
 const setupDownloadDOMSpies = () => {
   appendChildSpy = vi.spyOn(document.body, 'appendChild')
   removeChildSpy = vi.spyOn(document.body, 'removeChild')
-  clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => { })
 }
 
 // ================ fetch router ================
-/**
- * We implement one fetch mock that routes by URL + method.
- * It returns realistic payloads used by the component.
- */
+// Build fetch mock that returns different payloads based on URL + methodconst buildFetchMock = () => {
 const buildFetchMock = () => {
   const calls = [] // keep a log for assertions if needed
   const handler = vi.fn(async (input, init = {}) => {
@@ -109,6 +107,7 @@ const buildFetchMock = () => {
         ],
       })
     }
+
 
     // Refresh endpoint returns different shape
     if (url.endsWith('/invoice/refresh') && method === 'GET') {
@@ -384,7 +383,7 @@ describe('MyInvoices.vue — unit + integration in one file', () => {
   it('download() builds payload and triggers browser download (unit test)', async () => {
     const wrapper = await mountMyInvoices()
 
-    // Call method directly with a MARKED_AS_PAID invoice (not rendered by table)
+    // Call method directly with a MARKED_AS_PAID invoice 
     const inv = makeInvoice({
       invoice_number: '100',
       invoice_data: { invoiceNumber: '100', issueDate: '2025-07-01' },
@@ -409,8 +408,6 @@ describe('MyInvoices.vue — unit + integration in one file', () => {
   it('handles send() error branch (INVALID_REQUEST -> shows friendly error)', async () => {
     const wrapper = await mountMyInvoices()
 
-    // Filter to SENT row and click "Send Reminder" exists; but we want to try send() on PP-2 to hit error branch
-    // So invoke method directly with the SENT invoice that has PP-2.
     const sent = makeInvoice({ invoice_number: '002', status: 'SENT', paypal_invoice_id: 'PP-2' })
     await wrapper.vm.sendInvoice(sent)
     await flushPromises()

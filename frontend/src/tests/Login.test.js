@@ -1,18 +1,20 @@
 import { vi } from 'vitest'
 
-// 统一的 ElMessage spy
+// Unified ElMessage mock
 const { elMessageSpy, pushMock } = vi.hoisted(() => {
+  // Create a message spy with success/error/warning/info methods
   const msgSpy = Object.assign(vi.fn(), {
     success: vi.fn(),
     error: vi.fn(),
     warning: vi.fn(),
     info: vi.fn(),
   })
+  // Create router push spy
   const routerPushSpy = vi.fn()
   return { elMessageSpy: msgSpy, pushMock: routerPushSpy }
 })
 
-// 保留真实模块，只替换 ElMessage；同时覆盖 element-plus 和 element-plus/es 两个入口
+// Keep real module, replace only ElMessage (covering element-plus and element-plus/es)
 vi.mock('element-plus', async () => {
   const actual = await vi.importActual('element-plus')
   return { ...actual, ElMessage: elMessageSpy }
@@ -22,41 +24,42 @@ vi.mock('element-plus/es', async () => {
   return { ...actual, ElMessage: elMessageSpy }
 })
 
-// mock vue-router 的 useRouter().push，便于断言跳转
+
+//  for navigation assertions
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: pushMock }),
 }))
 
-// ── 其余 import（必须放在 mocks 之后）────────────────────────────────────────
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 import Login from '@/views/Login.vue'
 
-// 工具：挂载与表单填写
 const mountFactory = () =>
   mount(Login, {
     global: { plugins: [ElementPlus] },
   })
 
+// Helper: fill form inputs
 const fillForm = async (wrapper, email = 'user@test.com', pw = '123456') => {
   await wrapper.find('input[placeholder="Please enter your email"]').setValue(email)
   await wrapper.find('input[placeholder="Please enter your password"]').setValue(pw)
   await wrapper.vm.$nextTick()
 }
 
-// 每个用例后清理
+// Clear localStorage and mocks after each test
 afterEach(() => {
   localStorage.clear()
   vi.clearAllMocks()
 })
 
-// =============== 单元测试（UI/交互/校验，不走网络） ===============
+// Unit tests (UI/interactions/validation, no network)
 describe('Login.vue - Unit Test', () => {
   it('renders title, inputs, and buttons', () => {
     const wrapper = mountFactory()
     expect(wrapper.text()).toContain('Welcome to GO E-INVOICE')
     expect(wrapper.text()).toContain('Login')
+    // Check if inputs and buttons exist
     expect(wrapper.find('input[placeholder="Please enter your email"]').exists()).toBe(true)
     expect(wrapper.find('input[placeholder="Please enter your password"]').exists()).toBe(true)
     expect(wrapper.find('button.el-button--text').exists()).toBe(true)     // Register
@@ -68,6 +71,7 @@ describe('Login.vue - Unit Test', () => {
     const fetchSpy = vi.spyOn(global, 'fetch')
     await wrapper.get('button.el-button--primary').trigger('click')
     await flushPromises()
+    // No fetch request if form is empty
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
@@ -78,17 +82,19 @@ describe('Login.vue - Unit Test', () => {
     await wrapper.find('input[placeholder="Please enter your password"]').setValue('12345')
     await wrapper.get('button.el-button--primary').trigger('click')
     await flushPromises()
+    // No fetch if password length < 6
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
   it('click Register button should navigate to /signup', async () => {
     const wrapper = mountFactory()
     await wrapper.get('button.el-button--text').trigger('click')
+    // Clicking register should navigate to /signup
     expect(pushMock).toHaveBeenCalledWith('/signup')
   })
 })
 
-// =============== 集成测试（含网络 + 路由 + 定时器） ===============
+// Integration tests (with network + router + timers)
 describe('Login.vue - Integration Test', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -105,6 +111,7 @@ describe('Login.vue - Integration Test', () => {
       user_id: 42,
     }
 
+    // Mock backend success response
     vi.spyOn(global, 'fetch').mockResolvedValueOnce({
       ok: true,
       json: async () => fakeResponse,
@@ -115,7 +122,7 @@ describe('Login.vue - Integration Test', () => {
     await wrapper.get('button.el-button--primary').trigger('click')
     await flushPromises()
 
-    // 存储校验
+    // Check local storage
     expect(localStorage.getItem('access_token')).toBe('abc.def.ghi')
     expect(JSON.parse(localStorage.getItem('userInfo') || '{}')).toEqual({
       email: 'user@test.com',
@@ -123,10 +130,10 @@ describe('Login.vue - Integration Test', () => {
     })
     expect(localStorage.getItem('userId')).toBe('42')
 
-    // 成功提示
+    // Success message
     expect(elMessageSpy.success).toHaveBeenCalledWith('Login success!')
 
-    // 1 秒后跳转
+    // Navigate after 1 second
     expect(pushMock).not.toHaveBeenCalled()
     vi.advanceTimersByTime(1000)
     await flushPromises()
@@ -134,6 +141,7 @@ describe('Login.vue - Integration Test', () => {
   })
 
   it('backend error: show server message, no navigation, no token stored', async () => {
+    // Mock backend error response
     vi.spyOn(global, 'fetch').mockResolvedValueOnce({
       ok: false,
       json: async () => ({ error: { message: 'Bad credentials' } }),
@@ -144,12 +152,14 @@ describe('Login.vue - Integration Test', () => {
     await wrapper.get('button.el-button--primary').trigger('click')
     await flushPromises()
 
+    // Show error message, no navigation, no token stored
     expect(elMessageSpy.error).toHaveBeenCalledWith('Bad credentials')
     expect(localStorage.getItem('access_token')).toBeNull()
     expect(pushMock).not.toHaveBeenCalled()
   })
 
   it('network error: show "Network error", no navigation', async () => {
+    // Mock network error
     vi.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('boom'))
 
     const wrapper = mountFactory()
@@ -157,6 +167,7 @@ describe('Login.vue - Integration Test', () => {
     await wrapper.get('button.el-button--primary').trigger('click')
     await flushPromises()
 
+    // Show network error message, no navigation
     expect(elMessageSpy.error).toHaveBeenCalledWith('Network error')
     expect(pushMock).not.toHaveBeenCalled()
   })

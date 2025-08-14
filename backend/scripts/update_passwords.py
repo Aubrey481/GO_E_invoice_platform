@@ -20,7 +20,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.database import SessionLocal, Base, engine
 from app.models.user_model import User
-from app.security.password_utils import hash_password
+from app.utils.password_utils import hash_password
 from dotenv import load_dotenv
 
 # Load environment variables

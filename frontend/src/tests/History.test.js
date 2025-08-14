@@ -48,6 +48,7 @@ const badText = (text = 'error') =>
 
 let fetchMock
 
+// Mock different invoice data returned by API
 const PENDING = [
   { invoice_number: '001', status: 'SENT', created_at: '2025-07-01T10:00:00Z' },
   { invoice_number: '002', status: 'PAID', created_at: '2025-07-02T11:00:00Z', preview_data: { total: '123.4', customer: 'A' } },
@@ -67,6 +68,7 @@ const REFRESH_PAYLOAD = {
   ],
 }
 
+// Return mock responses according to the request URL
 function makeFetchRouter() {
   fetchMock = vi.fn((url, opts = {}) => {
     if (url.includes('/invoice/pending')) return okJson({ data: PENDING })
@@ -104,6 +106,7 @@ function makeFetchRouter() {
   global.fetch = fetchMock
 }
 
+// Mock browser APIs required for file download
 function mockDownloadPlumbing() {
   const createObjectURL = vi.fn(() => 'blob:fake-url')
   const revokeObjectURL = vi.fn()
@@ -125,17 +128,18 @@ function mockDownloadPlumbing() {
   return { createObjectURL, revokeObjectURL, clickSpy }
 }
 
+// Mock localStorage
 function mockLocalStorage() {
   vi.spyOn(window.localStorage.__proto__, 'getItem').mockImplementation((k) =>
     k === 'access_token' ? 'fake-token' : null
   )
 }
 
+// Mount History component and wait for async calls to finish
 const mountHistory = async (options = {}) => {
   const wrapper = mount(History, {
     global: {
       stubs: {
-        // Render dialog with title so tests can assert it
         'el-dialog': {
           template: `
             <div v-show="modelValue">
@@ -154,6 +158,7 @@ const mountHistory = async (options = {}) => {
   return wrapper
 }
 
+// ================== Test cases ==================
 describe('History.vue — unit + integration', () => {
   beforeEach(() => {
     makeFetchRouter()
@@ -167,6 +172,7 @@ describe('History.vue — unit + integration', () => {
     vi.restoreAllMocks()
   })
 
+  // Each "it" below tests a specific feature and flow
   it('loads data on mount, filters only PAID / MARKED_AS_PAID and renders rows (integration)', async () => {
     const wrapper = await mountHistory()
 

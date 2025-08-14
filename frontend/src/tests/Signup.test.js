@@ -1,7 +1,7 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
-// ===== 1) 使用 vi.hoisted 提前定义给 mock 用到的变量 =====
+// Use vi.hoisted to define variables for mocks before imports
 const { elMessageSpy, routerPushMock } = vi.hoisted(() => {
   const msg = Object.assign(vi.fn(), {
     success: vi.fn(),
@@ -13,7 +13,7 @@ const { elMessageSpy, routerPushMock } = vi.hoisted(() => {
   return { elMessageSpy: msg, routerPushMock: push }
 })
 
-// ===== 2) 模块 mock（会被 Vitest 提升，所以只能引用 hoisted 变量）=====
+// Mock element-plus, keeping real module except ElMessage
 vi.mock('element-plus', async () => {
   try {
     const actual = await vi.importActual('element-plus')
@@ -23,6 +23,7 @@ vi.mock('element-plus', async () => {
   }
 })
 
+// Same mock for element-plus/es entry
 vi.mock('element-plus/es', async () => {
   try {
     const actual = await vi.importActual('element-plus/es')
@@ -32,16 +33,17 @@ vi.mock('element-plus/es', async () => {
   }
 })
 
+// Mock vue-router 的 useRouter().push
 vi.mock('vue-router', () => ({
   useRouter: () => ({
     push: (...args) => routerPushMock(...args),
   }),
 }))
 
-// ===== 3) 引入待测组件（在 mocks 之后）=====
+// Import component after mocks
 import Signup from '@/views/Signup.vue'
 
-// ===== 4) 小工具 =====
+// Helper: find button by its exact text
 function getButtonByText(wrapper, text) {
   const buttons = wrapper.findAll('button')
   const btn = buttons.find(b => b.text().trim() === text)
@@ -49,6 +51,7 @@ function getButtonByText(wrapper, text) {
   return btn
 }
 
+// Helper: fill a valid signup form
 async function fillValidForm(wrapper) {
   await wrapper.get('input[placeholder="Please enter your email"]').setValue('user@example.com')
   await wrapper.get('input[placeholder="Please enter your username"]').setValue('john')
@@ -56,18 +59,18 @@ async function fillValidForm(wrapper) {
   await wrapper.get('input[placeholder="Please confirm your password"]').setValue('123456')
 }
 
-// ===== 5) 单元 + 集成测试 =====
+// Unit + integration tests
 describe('Signup.vue (unit + integration)', () => {
   beforeEach(() => {
+    // Reset mocks and call history
     vi.restoreAllMocks()
-    // 还原 hoisted 里的 spy 的调用记录
     elMessageSpy.mockClear?.()
     elMessageSpy.success?.mockClear?.()
     elMessageSpy.error?.mockClear?.()
     routerPushMock.mockClear()
   })
 
-  // ---------- 单元测试 ----------
+  // ---------- unit testing ----------
   it('Click "Back to login" should navigate to /login', async () => {
     const wrapper = mount(Signup)
     await getButtonByText(wrapper, 'Back to login').trigger('click')
@@ -130,7 +133,8 @@ describe('Signup.vue (unit + integration)', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  // ---------- 集成测试 ----------
+
+  // ---------- integration testing----------
   it('Successful registration: show success message; request body correct; navigate to /login after 2 seconds', async () => {
     vi.useFakeTimers()
 

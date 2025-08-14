@@ -1,10 +1,9 @@
 from typing import Optional, List
 from decimal import Decimal, ROUND_HALF_UP
-from pydantic import BaseModel, Field, validator, computed_field
+from pydantic import BaseModel, Field, field_validator, computed_field, ConfigDict
 
 
 class InvoiceItem(BaseModel):
-    """Invoice line item model"""
     name: str = Field(..., description="Item name")
     quantity: int = Field(..., gt=0, description="Item quantity")
     unit_cost: Decimal = Field(..., ge=0, description="Unit cost")
@@ -13,7 +12,6 @@ class InvoiceItem(BaseModel):
     @computed_field
     @property
     def total_cost(self) -> Decimal:
-        """Calculate total cost for this item"""
         return self.quantity * self.unit_cost
 
 class PaymentTerm(BaseModel):
@@ -29,7 +27,7 @@ class PaymentTerm(BaseModel):
 #     country_code: str = "AU"
 
 class InvoiceParty(BaseModel):
-    """Party information (supplier/customer) model"""
+    # Party information (supplier/customer) model
     given_name: str = Field(..., min_length=1, description="First name")
     surname: str = Field(..., min_length=1, description="Last name")
     contact_info: Optional[str] = Field(None, description="Contact information")
@@ -41,7 +39,6 @@ class InvoiceParty(BaseModel):
         return f"{self.given_name} {self.surname}"
 
 class Invoice(BaseModel):
-    """Main invoice model"""
     # Basic invoice information
     invoice_number: str = Field(..., min_length=1, description="Invoice number")
     issue_date: str = Field(..., description="Issue date")
@@ -61,27 +58,28 @@ class Invoice(BaseModel):
     @computed_field
     @property
     def subtotal(self) -> Decimal:
-        """Calculate subtotal (before tax)"""
+        # subtotal (before tax)
         return sum(item.total_cost for item in self.items)
     
     @computed_field
     @property
     def total_amount(self) -> Decimal:
-        """Calculate total amount (including tax percentage)"""
+        # total amount (including tax percentage)
         subtotal = self.subtotal
         tax = Decimal(subtotal * self.tax_percentage * Decimal('0.01')) if self.tax_percentage is not None else Decimal('0')
         amount = subtotal + tax
         return amount.quantize(Decimal('0.00'), rounding=ROUND_HALF_UP)
     
-    @validator('issue_date')
+    @field_validator('issue_date')
+    @classmethod
     def validate_date_format(cls, v):
-        """Validate date format (basic validation)"""
-        if v and len(v.strip()) == 0:
+        # Validate date format (basic validation)
+        if not v or len(v.strip()) == 0:
             raise ValueError('Date cannot be empty')
         return v
     
-    class Config:
-        """Pydantic configuration"""
+    model_config = ConfigDict(
         # Allow computed fields to be included in dict/json output
-        extra = "forbid"
-        validate_assignment = True
+        extra="forbid",
+        validate_assignment=True
+    )

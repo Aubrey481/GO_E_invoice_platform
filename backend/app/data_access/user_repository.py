@@ -1,17 +1,16 @@
 # data_access/user_repository.py
 from app.models.user_model import User
-from app.database import SessionLocal
+from app.database import get_current_session
 
 class UserRepository:
+    def __init__(self, db=None):
+        self.db = db or get_current_session()
+    
     def find_by_email(self, email):
-        db = SessionLocal()
-        try:
-            return db.query(User).filter(User.email == email).first()
-        finally:
-            db.close()
+        # Always use the instance's db session
+        return self.db.query(User).filter(User.email == email).first()
 
     def save_user(self, email, username, hashed_password):
-        db = SessionLocal()
         try:
             user = User(
                 email=email, 
@@ -19,57 +18,78 @@ class UserRepository:
                 hashed_password=hashed_password,
                 notification_email=email  # Set notification email to login email by default
             )
-            db.add(user)
-            db.commit()
-            db.refresh(user)
+            self.db.add(user)
+            self.db.commit()
+            self.db.refresh(user)
             return user
         except Exception as e:
-            db.rollback()
+            self.db.rollback()
             raise e
-        finally:
-            db.close()
 
     def find_by_id(self, user_id):
-        db = SessionLocal()
-        try:
-            return db.query(User).filter(User.id == user_id).first()
-        finally:
-            db.close()
+        return self.db.query(User).filter(User.id == user_id).first()
 
-    def update_user(self, user):
-        db = SessionLocal()
+    def update_user_object(self, user):
+        # Update a user object directly (for internal use)
         try:
-            merged_user = db.merge(user)
-            db.commit()
-            db.refresh(merged_user)
+            merged_user = self.db.merge(user)
+            self.db.commit()
+            self.db.refresh(merged_user)
             return merged_user
         except Exception as e:
-            db.rollback()
+            self.db.rollback()
             raise e
-        finally:
-            db.close()
 
     def update_notification_email(self, user_id: int, notification_email: str):
-        """Update user's notification email"""
-        db = SessionLocal()
+        #Update user's notification email
         try:
-            user = db.query(User).filter(User.id == user_id).first()
+            user = self.db.query(User).filter(User.id == user_id).first()
             if user:
                 user.notification_email = notification_email
-                db.commit()
-                db.refresh(user)
+                self.db.commit()
+                self.db.refresh(user)
             return user
         except Exception as e:
-            db.rollback()
+            self.db.rollback()
             raise e
-        finally:
-            db.close()
 
     def get_notification_email(self, user_id: int):
-        """Get user's notification email"""
-        db = SessionLocal()
+        user = self.db.query(User).filter(User.id == user_id).first()
+        return user.notification_email if user else None
+
+    def find_by_username(self, username):
+        return self.db.query(User).filter(User.username == username).first()
+
+    def get_all_users(self):
+        return self.db.query(User).all()
+
+    def update_user(self, user_id, update_data):
         try:
-            user = db.query(User).filter(User.id == user_id).first()
-            return user.notification_email if user else None
-        finally:
-            db.close()
+            user = self.db.query(User).filter(User.id == user_id).first()
+            if user:
+                for key, value in update_data.items():
+                    if hasattr(user, key):
+                        setattr(user, key, value)
+                self.db.commit()
+                self.db.refresh(user)
+            return user
+        except Exception as e:
+            self.db.rollback()
+            raise e
+    
+    def delete_user(self, user_id):
+        try:
+            user = self.db.query(User).filter(User.id == user_id).first()
+            if user:
+                self.db.delete(user)
+                self.db.commit()
+                return True
+            return False
+        except Exception as e:
+            self.db.rollback()
+            raise e
+    
+    def __del__(self):
+        # Close the session if it's not None
+        if hasattr(self, 'db') and self.db is not None:
+            self.db.close()

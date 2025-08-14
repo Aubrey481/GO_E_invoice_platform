@@ -1,15 +1,16 @@
 <template>
-  <!-- 外层大背景容器 -->
+  <!--  Outer background container -->
   <div class="login-wrapper">
-    <!-- LOGO 图片区域 -->
+    <!-- Logo image -->
     <img :src="logo" alt="Logo" style="width: 100px; height: 100px; object-fit: contain; margin-bottom: 50px;" />
-    <!-- 页面顶部大标题 -->
+    <!-- Page main title -->
     <h1 class="page-title">Welcome to GO E-INVOICE</h1>
 
-    <!-- 登录表单容器 -->
+    <!-- Login form container -->
     <div class="login-container">
       <h2>Login</h2>
 
+      <!-- Element Plus form -->
       <el-form
         ref="loginForm"
         :model="form"
@@ -17,6 +18,7 @@
         label-position="top"
         class="login-form"
       >
+        <!-- Email input -->
         <el-form-item label="Account number(email):" prop="email">
           <el-input
             v-model="form.email"
@@ -24,6 +26,7 @@
           />
         </el-form-item>
 
+        <!-- Password input -->
         <el-form-item label="Password:" prop="password">
           <el-input
             v-model="form.password"
@@ -32,6 +35,7 @@
           />
         </el-form-item>
 
+        <!--  Footer buttons -->
         <div class="form-footer">
           <el-button type="text" @click="goToSignup">Register</el-button>
           <el-button type="primary" @click="handleLogin">Login</el-button>
@@ -39,24 +43,30 @@
 
       </el-form>
 
+      <!-- Message display -->
       <p>{{ message }}</p>
     </div>
   </div>
 </template>
 
 <script setup>
+// Import dependencies
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import logo from '@/assets/imgs/logo.png'
 import { ElMessage } from 'element-plus'
 
+// Router instance
 const router = useRouter()
 
+// Form reference
 const loginForm = ref(null)
+// Form data
 const form = ref({
   email: '',
   password: ''
 })
+// Form validation rules
 const rules = {
   email: [{ required: true, message: 'Please enter email', trigger: 'blur' }],
   password: [
@@ -68,12 +78,15 @@ const rules = {
     }
   ]
 }
+// Message
 const message = ref('')
 
+// Login handler
 const handleLogin = () => {
   loginForm.value.validate(async (valid) => {
     if (valid) {
       try {
+        // Send login request
         const res = await fetch('http://localhost:5020/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -81,24 +94,27 @@ const handleLogin = () => {
         })
         const data = await res.json()
 
+        // Save token
         if (res.ok && data.access_token) {
           localStorage.setItem('access_token', data.access_token)
         }
 
         console.log('Login response data:', data)
 
+        // Error message
         if (!res.ok) {
           const msg = data.error?.message || ''
           ElMessage.error(msg || 'Login failed.')
         } else {
-          // 保存用户信息
+          //  Save user info
           localStorage.setItem('userInfo', JSON.stringify({
             email: data.email,
             username: data.username
           }))
-
           localStorage.setItem('userId', data.user_id)
+
           ElMessage.success('Login success!')
+          // Delay navigation
           setTimeout(() => router.push('/manager/home'), 1000)
         }
       } catch (e) {
@@ -108,24 +124,14 @@ const handleLogin = () => {
   })
 }
 
-
+// Go to signup page
 const goToSignup = () => {
   router.push('/signup')
 }
 </script>
 
 <style scoped>
-/* 外层容器：背景色 + 高度撑满 + 居中 */
-.login-wrapper {
-  background-color: #DBF4FF;  /* 浅蓝背景 */
-  min-height: 100vh;          /* 高度撑满视口 */
-  padding: 40px;
-  display: flex;
-  flex-direction: column;     /* 垂直排列：先标题再表单 */
-  align-items: center;        /* 水平居中 */
-  justify-content: center;    /* 垂直居中 */
-}
-
+/* Outer container */
 .login-wrapper {
   background-color: #DBF4FF;
   min-height: 100vh;
@@ -136,11 +142,12 @@ const goToSignup = () => {
   justify-content: center;
 }
 
+/* Page title */
 .page-title {
-  font-size: 40px;  /* 比之前更大 */
+  font-size: 40px;  
   font-weight: bold;
-  margin-bottom: 50px; /* 下方间距加大 */
-  margin-top: -40px;  /* 👈 上移一些：负的 margin-top 把标题往上拉 */
+  margin-bottom: 50px; 
+  margin-top: -40px;  
 }
 
 .login-container {
@@ -157,38 +164,12 @@ h2 {
   margin-bottom: 20px;
 }
 
+/*  Form left align */
 .login-form {
   text-align: left;
 }
 
-.form-footer {
-  margin-top: 20px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-
-/* 表单容器 */
-.login-container {
-  max-width: 400px;
-  width: 100%;
-  padding: 30px;
-  background: #fff;
-  border-radius: 8px;
-  box-shadow: 0 0 10px rgba(0,0,0,0.1);
-  text-align: center;
-}
-
-/* 表单内部左对齐 */
-.login-form {
-  text-align: left;
-}
-
-h2 {
-  margin-bottom: 20px;
-}
-
+/*  Form footer */
 .form-footer {
   margin-top: 20px;
   display: flex;

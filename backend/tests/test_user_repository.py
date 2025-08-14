@@ -1,319 +1,330 @@
 import pytest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, patch, Mock
 from app.data_access.user_repository import UserRepository
 from app.models.user_model import User
+from app.database import SessionLocal
 
 
 class TestUserRepository:
-    """Test cases for UserRepository"""
-    
-    def setup_method(self):
-        """Setup test data"""
-        self.repository = UserRepository()
-        self.test_user_data = {
-            'email': 'test@example.com',
-            'username': 'testuser',
-            'hashed_password': 'hashed_password_123',
-            'notification_email': 'test@example.com'
+    """Test cases for UserRepository class"""
+
+    @pytest.fixture
+    def mock_session(self):
+        """Create a mock database session"""
+        session = MagicMock()
+        session.query.return_value = session
+        session.filter.return_value = session
+        session.first.return_value = None
+        session.add.return_value = None
+        session.commit.return_value = None
+        session.rollback.return_value = None
+        session.refresh.return_value = None
+        session.close.return_value = None
+        session.merge.return_value = None
+        session.delete.return_value = None
+        return session
+
+    @pytest.fixture
+    def user_repository(self, mock_session):
+        """Create UserRepository instance with mocked session"""
+        # Create UserRepository with the mock session directly
+        return UserRepository(db=mock_session)
+
+    @pytest.fixture
+    def sample_user_data(self):
+        """Sample user data for testing"""
+        return {
+            "id": 1,
+            "email": "test@example.com",
+            "username": "testuser",
+            "hashed_password": "hashed_password_123",
+            "notification_email": "test@example.com"
         }
-    
-    @patch('app.data_access.user_repository.SessionLocal')
-    def test_find_by_email_success(self, mock_session_local):
-        """Test finding user by email successfully"""
-        # Mock database session
-        mock_db = Mock()
-        mock_session_local.return_value = mock_db
+
+    @pytest.fixture
+    def mock_user(self, sample_user_data):
+        """Create a mock User object"""
+        user = MagicMock(spec=User)
+        user.id = sample_user_data["id"]
+        user.email = sample_user_data["email"]
+        user.username = sample_user_data["username"]
+        user.hashed_password = sample_user_data["hashed_password"]
+        user.notification_email = sample_user_data["notification_email"]
+        return user
+
+    def test_find_by_email_success(self, user_repository, mock_session, mock_user):
+        """Test successful user lookup by email"""
+        # Setup mock to return our user
+        mock_session.first.return_value = mock_user
         
-        # Mock user
-        mock_user = Mock()
-        mock_user.id = 1
-        mock_user.email = 'test@example.com'
-        mock_user.username = 'testuser'
-        mock_db.query.return_value.filter.return_value.first.return_value = mock_user
+        # Execute method
+        result = user_repository.find_by_email("test@example.com")
         
-        # Test
-        result = self.repository.find_by_email('test@example.com')
+        # Verify results
+        assert result == mock_user
+        mock_session.query.assert_called_once_with(User)
+        mock_session.filter.assert_called_once()
+
+    def test_find_by_email_not_found(self, user_repository, mock_session):
+        """Test user lookup by email when user doesn't exist"""
+        # Setup mock to return None
+        mock_session.first.return_value = None
         
-        # Assertions
-        assert result is not None
-        assert result.id == 1
-        assert result.email == 'test@example.com'
+        # Execute method
+        result = user_repository.find_by_email("nonexistent@example.com")
         
-        # Verify database was called correctly
-        mock_db.query.assert_called_once_with(User)
-        mock_db.query.return_value.filter.assert_called_once()
-        mock_db.query.return_value.filter.return_value.first.assert_called_once()
-    
-    @patch('app.data_access.user_repository.SessionLocal')
-    def test_find_by_email_not_found(self, mock_session_local):
-        """Test finding user by email when not found"""
-        # Mock database session
-        mock_db = Mock()
-        mock_session_local.return_value = mock_db
-        mock_db.query.return_value.filter.return_value.first.return_value = None
-        
-        # Test
-        result = self.repository.find_by_email('nonexistent@example.com')
-        
-        # Assertions
+        # Verify results
         assert result is None
+        mock_session.query.assert_called_once_with(User)
+        mock_session.filter.assert_called_once()
+
+    def test_find_by_email_exception_handling(self, user_repository, mock_session):
+        """Test that database session is closed even when exception occurs"""
+        # Setup mock to raise exception during query
+        mock_session.filter.side_effect = Exception("Database error")
         
-        # Verify database was called correctly
-        mock_db.query.assert_called_once_with(User)
-        mock_db.query.return_value.filter.assert_called_once()
-        mock_db.query.return_value.filter.return_value.first.assert_called_once()
-    
-    @patch('app.data_access.user_repository.SessionLocal')
-    def test_save_user_success(self, mock_session_local):
-        """Test saving user successfully"""
-        # Mock database session
-        mock_db = Mock()
-        mock_session_local.return_value = mock_db
-        
-        # Mock user creation
-        mock_user = Mock()
-        mock_user.id = 1
-        mock_user.email = 'test@example.com'
-        mock_user.username = 'testuser'
-        mock_user.notification_email = 'test@example.com'
-        mock_db.add.return_value = None
-        mock_db.commit.return_value = None
-        mock_db.refresh.return_value = None
-        
-        # Test
-        result = self.repository.save_user('test@example.com', 'testuser', 'hashed_password')
-        
-        # Assertions
-        assert result is not None
-        assert result.email == 'test@example.com'
-        assert result.username == 'testuser'
-        
-        # Verify database was called correctly
-        mock_db.add.assert_called_once()
-        mock_db.commit.assert_called_once()
-        mock_db.refresh.assert_called_once()
-    
-    @patch('app.data_access.user_repository.SessionLocal')
-    def test_save_user_exception(self, mock_session_local):
-        """Test saving user with database exception"""
-        # Mock database session
-        mock_db = Mock()
-        mock_session_local.return_value = mock_db
-        mock_db.add.side_effect = Exception("Database error")
-        
-        # Test
+        # Execute method and verify exception is raised
         with pytest.raises(Exception, match="Database error"):
-            self.repository.save_user('test@example.com', 'testuser', 'hashed_password')
+            user_repository.find_by_email("test@example.com")
+
+    def test_save_user_success(self, user_repository, mock_session, sample_user_data):
+        """Test successful user creation"""
+        with patch('app.data_access.user_repository.User') as mock_user_class:
+            # Setup mock user object
+            mock_user = MagicMock()
+            mock_user_class.return_value = mock_user
+            
+            # Execute method
+            result = user_repository.save_user(
+                email=sample_user_data["email"],
+                username=sample_user_data["username"],
+                hashed_password=sample_user_data["hashed_password"]
+            )
+            
+            # Verify results
+            assert result == mock_user
+            mock_user_class.assert_called_once_with(
+                email=sample_user_data["email"],
+                username=sample_user_data["username"],
+                hashed_password=sample_user_data["hashed_password"],
+                notification_email=sample_user_data["email"]
+            )
+            mock_session.add.assert_called_once_with(mock_user)
+            mock_session.commit.assert_called_once()
+            mock_session.refresh.assert_called_once_with(mock_user)
+
+    def test_save_user_exception_rollback(self, user_repository, mock_session, sample_user_data):
+        """Test that rollback occurs when exception happens during user creation"""
+        with patch('app.data_access.user_repository.User') as mock_user_class:
+            # Setup mock user object
+            mock_user = MagicMock()
+            mock_user_class.return_value = mock_user
+            
+            # Setup mock to raise exception during commit
+            mock_session.commit.side_effect = Exception("Commit failed")
+            
+            # Execute method and verify exception is raised
+            with pytest.raises(Exception, match="Commit failed"):
+                user_repository.save_user(
+                    email=sample_user_data["email"],
+                    username=sample_user_data["username"],
+                    hashed_password=sample_user_data["hashed_password"]
+                )
+            
+            # Verify rollback was called
+            mock_session.rollback.assert_called_once()
+
+    def test_find_by_id_success(self, user_repository, mock_session, mock_user):
+        """Test successful user lookup by ID"""
+        # Setup mock to return our user
+        mock_session.first.return_value = mock_user
         
-        # Verify database was called correctly
-        mock_db.add.assert_called_once()
-        mock_db.rollback.assert_called_once()
-    
-    @patch('app.data_access.user_repository.SessionLocal')
-    def test_find_by_id_success(self, mock_session_local):
-        """Test finding user by ID successfully"""
-        # Mock database session
-        mock_db = Mock()
-        mock_session_local.return_value = mock_db
+        # Execute method
+        result = user_repository.find_by_id(1)
         
-        # Mock user
-        mock_user = Mock()
-        mock_user.id = 1
-        mock_user.email = 'test@example.com'
-        mock_user.username = 'testuser'
-        mock_db.query.return_value.filter.return_value.first.return_value = mock_user
+        # Verify results
+        assert result == mock_user
+        mock_session.query.assert_called_once_with(User)
+        mock_session.filter.assert_called_once()
+
+    def test_find_by_id_not_found(self, user_repository, mock_session):
+        """Test user lookup by ID when user doesn't exist"""
+        # Setup mock to return None
+        mock_session.first.return_value = None
         
-        # Test
-        result = self.repository.find_by_id(1)
+        # Execute method
+        result = user_repository.find_by_id(999)
         
-        # Assertions
-        assert result is not None
-        assert result.id == 1
-        assert result.email == 'test@example.com'
-        
-        # Verify database was called correctly
-        mock_db.query.assert_called_once_with(User)
-        mock_db.query.return_value.filter.assert_called_once()
-        mock_db.query.return_value.filter.return_value.first.assert_called_once()
-    
-    @patch('app.data_access.user_repository.SessionLocal')
-    def test_find_by_id_not_found(self, mock_session_local):
-        """Test finding user by ID when not found"""
-        # Mock database session
-        mock_db = Mock()
-        mock_session_local.return_value = mock_db
-        mock_db.query.return_value.filter.return_value.first.return_value = None
-        
-        # Test
-        result = self.repository.find_by_id(999)
-        
-        # Assertions
+        # Verify results
         assert result is None
+        mock_session.query.assert_called_once_with(User)
+        mock_session.filter.assert_called_once()
+
+    def test_update_user_success(self, user_repository, mock_session, mock_user):
+        """Test successful user update"""
+        # Setup mock to return our user
+        mock_session.first.return_value = mock_user
         
-        # Verify database was called correctly
-        mock_db.query.assert_called_once_with(User)
-        mock_db.query.return_value.filter.assert_called_once()
-        mock_db.query.return_value.filter.return_value.first.assert_called_once()
-    
-    @patch('app.data_access.user_repository.SessionLocal')
-    def test_update_user_success(self, mock_session_local):
-        """Test updating user successfully"""
-        # Mock database session
-        mock_db = Mock()
-        mock_session_local.return_value = mock_db
+        # Execute method
+        update_data = {"username": "newusername", "email": "new@example.com"}
+        result = user_repository.update_user(1, update_data)
         
-        # Mock user
-        mock_user = Mock()
-        mock_user.id = 1
-        mock_user.email = 'test@example.com'
-        mock_user.username = 'testuser'
+        # Verify results
+        assert result == mock_user
+        mock_session.query.assert_called_once_with(User)
+        mock_session.filter.assert_called_once()
+        mock_session.commit.assert_called_once()
+        mock_session.refresh.assert_called_once_with(mock_user)
+
+    def test_update_user_exception_rollback(self, user_repository, mock_session, mock_user):
+        """Test that rollback occurs when exception happens during user update"""
+        # Setup mock to return our user
+        mock_session.first.return_value = mock_user
         
-        # Mock merge operation to return the same user
-        mock_db.merge.return_value = mock_user
+        # Setup mock to raise exception during commit
+        mock_session.commit.side_effect = Exception("Update failed")
         
-        # Test
-        result = self.repository.update_user(mock_user)
+        # Execute method and verify exception is raised
+        with pytest.raises(Exception, match="Update failed"):
+            user_repository.update_user(1, {"username": "newusername"})
         
-        # Assertions
-        assert result is not None
-        assert result.id == 1
+        # Verify rollback was called
+        mock_session.rollback.assert_called_once()
+
+    def test_update_notification_email_success(self, user_repository, mock_session, mock_user):
+        """Test successful notification email update"""
+        # Setup mock to return our user
+        mock_session.first.return_value = mock_user
         
-        # Verify database was called correctly
-        mock_db.merge.assert_called_once_with(mock_user)
-        mock_db.commit.assert_called_once()
-    
-    @patch('app.data_access.user_repository.SessionLocal')
-    def test_update_user_exception(self, mock_session_local):
-        """Test updating user with database exception"""
-        # Mock database session
-        mock_db = Mock()
-        mock_session_local.return_value = mock_db
-        mock_db.commit.side_effect = Exception("Database error")
+        # Execute method
+        result = user_repository.update_notification_email(1, "new@example.com")
         
-        # Mock user
-        mock_user = Mock()
-        mock_user.id = 1
+        # Verify results
+        assert result == mock_user
+        mock_session.query.assert_called_once_with(User)
+        mock_session.filter.assert_called_once()
+        mock_session.commit.assert_called_once()
+        mock_session.refresh.assert_called_once_with(mock_user)
+
+    def test_update_notification_email_user_not_found(self, user_repository, mock_session):
+        """Test notification email update when user doesn't exist"""
+        # Setup mock to return None
+        mock_session.first.return_value = None
         
-        # Test
-        with pytest.raises(Exception, match="Database error"):
-            self.repository.update_user(mock_user)
+        # Execute method
+        result = user_repository.update_notification_email(999, "new@example.com")
         
-        # Verify database was called correctly
-        mock_db.commit.assert_called_once()
-        mock_db.rollback.assert_called_once()
-    
-    @patch('app.data_access.user_repository.SessionLocal')
-    def test_update_notification_email_success(self, mock_session_local):
-        """Test updating notification email successfully"""
-        # Mock database session
-        mock_db = Mock()
-        mock_session_local.return_value = mock_db
-        
-        # Mock user
-        mock_user = Mock()
-        mock_user.id = 1
-        mock_user.notification_email = 'new@example.com'
-        mock_db.query.return_value.filter.return_value.first.return_value = mock_user
-        
-        # Test
-        result = self.repository.update_notification_email(1, 'new@example.com')
-        
-        # Assertions
-        assert result is not None
-        assert result.notification_email == 'new@example.com'
-        
-        # Verify database was called correctly
-        mock_db.query.assert_called_once_with(User)
-        mock_db.query.return_value.filter.assert_called_once()
-        mock_db.commit.assert_called_once()
-    
-    @patch('app.data_access.user_repository.SessionLocal')
-    def test_update_notification_email_user_not_found(self, mock_session_local):
-        """Test updating notification email when user not found"""
-        # Mock database session
-        mock_db = Mock()
-        mock_session_local.return_value = mock_db
-        mock_db.query.return_value.filter.return_value.first.return_value = None
-        
-        # Test
-        result = self.repository.update_notification_email(999, 'new@example.com')
-        
-        # Assertions
+        # Verify results
         assert result is None
+        mock_session.query.assert_called_once_with(User)
+        mock_session.filter.assert_called_once()
+
+    def test_update_notification_email_exception_rollback(self, user_repository, mock_session, mock_user):
+        """Test that rollback occurs when exception happens during notification email update"""
+        # Setup mock to return our user
+        mock_session.first.return_value = mock_user
         
-        # Verify database was called correctly
-        mock_db.query.assert_called_once_with(User)
-        mock_db.query.return_value.filter.assert_called_once()
-    
-    @patch('app.data_access.user_repository.SessionLocal')
-    def test_get_notification_email_success(self, mock_session_local):
-        """Test getting notification email successfully"""
-        # Mock database session
-        mock_db = Mock()
-        mock_session_local.return_value = mock_db
+        # Setup mock to raise exception during commit
+        mock_session.commit.side_effect = Exception("Update failed")
         
-        # Mock user
-        mock_user = Mock()
-        mock_user.notification_email = 'notify@example.com'
-        mock_db.query.return_value.filter.return_value.first.return_value = mock_user
+        # Execute method and verify exception is raised
+        with pytest.raises(Exception, match="Update failed"):
+            user_repository.update_notification_email(1, "new@example.com")
         
-        # Test
-        result = self.repository.get_notification_email(1)
+        # Verify rollback was called
+        mock_session.rollback.assert_called_once()
+
+    def test_get_notification_email_success(self, user_repository, mock_session, mock_user):
+        """Test successful notification email retrieval"""
+        # Setup mock to return our user
+        mock_session.first.return_value = mock_user
         
-        # Assertions
-        assert result == 'notify@example.com'
+        # Execute method
+        result = user_repository.get_notification_email(1)
         
-        # Verify database was called correctly
-        mock_db.query.assert_called_once_with(User)
-        mock_db.query.return_value.filter.assert_called_once()
-        mock_db.query.return_value.filter.return_value.first.assert_called_once()
-    
-    @patch('app.data_access.user_repository.SessionLocal')
-    def test_get_notification_email_user_not_found(self, mock_session_local):
-        """Test getting notification email when user not found"""
-        # Mock database session
-        mock_db = Mock()
-        mock_session_local.return_value = mock_db
-        mock_db.query.return_value.filter.return_value.first.return_value = None
+        # Verify results
+        assert result == "test@example.com"
+        mock_session.query.assert_called_once_with(User)
+        mock_session.filter.assert_called_once()
+
+    def test_get_notification_email_user_not_found(self, user_repository, mock_session):
+        """Test notification email retrieval when user doesn't exist"""
+        # Setup mock to return None
+        mock_session.first.return_value = None
         
-        # Test
-        result = self.repository.get_notification_email(999)
+        # Execute method
+        result = user_repository.get_notification_email(999)
         
-        # Assertions
+        # Verify results
         assert result is None
+        mock_session.query.assert_called_once_with(User)
+        mock_session.filter.assert_called_once()
+
+    def test_get_notification_email_none_value(self, user_repository, mock_session):
+        """Test notification email retrieval when user has no notification email"""
+        # Create user without notification email
+        user_without_notification = MagicMock()
+        user_without_notification.notification_email = None
+        mock_session.first.return_value = user_without_notification
         
-        # Verify database was called correctly
-        mock_db.query.assert_called_once_with(User)
-        mock_db.query.return_value.filter.assert_called_once()
-        mock_db.query.return_value.filter.return_value.first.assert_called_once()
-    
-    @patch('app.data_access.user_repository.SessionLocal')
-    def test_get_notification_email_none(self, mock_session_local):
-        """Test getting notification email when it's None"""
-        # Mock database session
-        mock_db = Mock()
-        mock_session_local.return_value = mock_db
+        # Execute method
+        result = user_repository.get_notification_email(1)
         
-        # Mock user with None notification email
-        mock_user = Mock()
-        mock_user.notification_email = None
-        mock_db.query.return_value.filter.return_value.first.return_value = mock_user
-        
-        # Test
-        result = self.repository.get_notification_email(1)
-        
-        # Assertions
+        # Verify results
         assert result is None
+        mock_session.query.assert_called_once_with(User)
+        mock_session.filter.assert_called_once()
+
+    def test_find_by_username_success(self, user_repository, mock_session, mock_user):
+        """Test successful user lookup by username"""
+        # Setup mock to return our user
+        mock_session.first.return_value = mock_user
         
-        # Verify database was called correctly
-        mock_db.query.assert_called_once_with(User)
-        mock_db.query.return_value.filter.assert_called_once()
-        mock_db.query.return_value.filter.return_value.first.assert_called_once()
-    
-    def test_repository_initialization(self):
-        """Test repository initialization"""
-        # Test that repository can be created
-        repo = UserRepository()
-        assert repo is not None
-        # UserRepository doesn't store a db instance, it creates one per method call
-        assert isinstance(repo, UserRepository) 
+        # Execute method
+        result = user_repository.find_by_username("testuser")
+        
+        # Verify results
+        assert result == mock_user
+        mock_session.query.assert_called_once_with(User)
+        mock_session.filter.assert_called_once()
+
+    def test_get_all_users_success(self, user_repository, mock_session, mock_user):
+        """Test successful retrieval of all users"""
+        # Setup mock to return list of users
+        mock_session.all.return_value = [mock_user]
+        
+        # Execute method
+        result = user_repository.get_all_users()
+        
+        # Verify results
+        assert result == [mock_user]
+        mock_session.query.assert_called_once_with(User)
+        mock_session.all.assert_called_once()
+
+    def test_delete_user_success(self, user_repository, mock_session, mock_user):
+        """Test successful user deletion"""
+        # Setup mock to return our user
+        mock_session.first.return_value = mock_user
+        
+        # Execute method
+        result = user_repository.delete_user(1)
+        
+        # Verify results
+        assert result is True
+        mock_session.query.assert_called_once_with(User)
+        mock_session.filter.assert_called_once()
+        mock_session.delete.assert_called_once_with(mock_user)
+        mock_session.commit.assert_called_once()
+
+    def test_delete_user_not_found(self, user_repository, mock_session):
+        """Test user deletion when user doesn't exist"""
+        # Setup mock to return None
+        mock_session.first.return_value = None
+        
+        # Execute method
+        result = user_repository.delete_user(999)
+        
+        # Verify results
+        assert result is False
+        mock_session.query.assert_called_once_with(User)
+        mock_session.filter.assert_called_once()

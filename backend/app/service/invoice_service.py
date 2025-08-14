@@ -104,10 +104,19 @@ class PayPalAPI:
         """Get invoice status from PayPal"""
         try:
             invoice_details = cls.get_invoice_details(invoice_id)
-            return invoice_details.get("status", "UNKNOWN")
+            paypal_status = invoice_details.get("status")
+            
+            # Validate that we got a valid status from PayPal
+            if not paypal_status:
+                raise Exception(f"No status returned from PayPal for invoice {invoice_id}")
+            
+            # Only return valid PayPal statuses, don't use fallback
+            return paypal_status
+            
         except Exception as e:
             print(f"Error getting status for invoice {invoice_id}: {e}")
-            return "UNKNOWN"
+            # Don't return "UNKNOWN" - let the calling code handle the error
+            raise Exception(f"Failed to get status for invoice {invoice_id}: {e}")
 
     @classmethod
     def send_invoice(cls, invoice_id: str, send_to_recipient: bool = True, send_to_invoicer: bool = False) -> Dict:

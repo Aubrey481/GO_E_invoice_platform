@@ -89,11 +89,16 @@ class InvoiceMessageService:
         ]
     
     def update_invoice_status(self, user_id: int, paypal_invoice_id: str, new_status: str) -> Dict[str, Any]:
-        """Update invoice status"""
-        # Convert status to uppercase for consistency
-        new_status_upper = new_status.upper()
-        invoice_message = self.repository.update_invoice_status(user_id, paypal_invoice_id, new_status_upper)
+        """Update invoice status for a user"""
+        # Validate the new status before updating
+        valid_statuses = ['DRAFT', 'SENT', 'PAID', 'MARKED_AS_PAID']
+        if new_status.upper() not in valid_statuses:
+            raise ValueError(f"Invalid status: {new_status}. Must be one of: {', '.join(valid_statuses)}")
         
+        # Always store status in uppercase
+        new_status_upper = new_status.upper()
+        
+        invoice_message = self.repository.update_invoice_status(user_id, paypal_invoice_id, new_status_upper)
         if invoice_message:
             return {
                 "id": invoice_message.id,
@@ -104,7 +109,7 @@ class InvoiceMessageService:
                 "created_at": invoice_message.created_at.isoformat() if invoice_message.created_at else None
             }
         else:
-            raise ValueError(f"Invoice with PayPal ID {paypal_invoice_id} not found")
+            return None
 
     def refresh_invoices(self, user_id: int) -> Dict[str, Any]:
         """
@@ -127,6 +132,8 @@ class InvoiceMessageService:
                 return (invoice, paypal_status.lower())
             except Exception as e:
                 print(f"Error refreshing invoice {invoice.paypal_invoice_id}: {e}")
+                # Keep the existing status instead of allowing "unknown" to propagate
+                # This prevents "UNKNOWN" status from being stored in the database
                 return (invoice, invoice.status.lower())  # fallback to current status
         
         # Parallel API calls
@@ -136,6 +143,12 @@ class InvoiceMessageService:
         # Collect updates
         status_updates = []
         for invoice, paypal_status_lower in results:
+            # Validate PayPal status before processing
+            valid_statuses = ['draft', 'sent', 'paid', 'marked_as_paid']
+            if paypal_status_lower not in valid_statuses:
+                print(f"⚠️  Skipping invalid PayPal status '{paypal_status_lower}' for invoice {invoice.invoice_number}")
+                continue
+                
             # Update if status has changed
             if paypal_status_lower != invoice.status.lower():
                 # Convert to uppercase for database storage
@@ -243,7 +256,7 @@ class InvoiceMessageService:
         """Get invoice message by invoice number for a user"""
         invoice = self.repository.get_invoice_message_by_invoice_number(user_id, invoice_number)
         if not invoice:
-            raise ValueError(f"Invoice with number {invoice_number} not found for user {user_id}")
+            return None
         return {
             "id": invoice.id,
             "paypal_invoice_id": invoice.paypal_invoice_id,
@@ -253,6 +266,38 @@ class InvoiceMessageService:
             "preview_data": invoice.preview_data,
             "created_at": invoice.created_at.isoformat() if invoice.created_at else None
         }
+    
+    def get_invoice_message_by_paypal_id(self, user_id: int, paypal_invoice_id: str) -> Dict[str, Any]:
+        """Get invoice message by PayPal invoice ID for a user"""
+        invoice = self.repository.get_invoice_message_by_paypal_id(user_id, paypal_invoice_id)
+        if not invoice:
+            return None
+        return {
+            "id": invoice.id,
+            "paypal_invoice_id": invoice.paypal_invoice_id,
+            "invoice_number": invoice.invoice_number,
+            "status": invoice.status.upper(),
+            "invoice_data": invoice.invoice_data,
+            "preview_data": invoice.preview_data,
+            "created_at": invoice.created_at.isoformat() if invoice.created_at else None
+        }
+    
+    def get_all_invoices(self, user_id: int) -> List[Dict[str, Any]]:
+        """Get all invoices for a user"""
+        all_invoices = self.repository.get_all_invoices(user_id)
+        return [
+            {
+                "id": invoice.id,
+                "paypal_invoice_id": invoice.paypal_invoice_id,
+                "invoice_number": invoice.invoice_number,
+                "status": invoice.status.upper(),
+                "preview_data": invoice.preview_data,
+                "created_at": invoice.created_at.isoformat() if invoice.created_at else None,
+                "payment_notification_sent": invoice.payment_notification_sent.isoformat() if invoice.payment_notification_sent else None,
+                "invoice_data": invoice.invoice_data
+            }
+            for invoice in all_invoices
+        ]
     
     def get_invoice_for_reminder(self, user_id: int, invoice_number: str) -> Dict[str, Any]:
         """Get invoice details for sending reminder email"""

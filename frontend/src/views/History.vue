@@ -1,5 +1,6 @@
 <template>
   <div class="my-invoices-page">
+    <!--  Top search & refresh bar -->
     <div class="top-bar">
       <el-input
         v-model="searchKeyword"
@@ -10,6 +11,7 @@
       <el-button type="primary" @click="fetchSendHistory">Refresh</el-button>
     </div>
 
+    <!-- Invoice table -->
     <el-table
       :data="paginatedInvoices"
       :row-key="row => row.invoice_number || row.invoiceNumber"
@@ -22,30 +24,35 @@
         <el-empty description="No sent invoices found" />
       </template>
 
+      <!-- Invoice number -->
       <el-table-column label="Invoice Number">
         <template #default="scope">
           {{ scope.row.invoice_number || scope.row.invoiceNumber || 'N/A' }}
         </template>
       </el-table-column>
       
+      <!--  Customer -->
       <el-table-column label="Customer">
         <template #default="scope">
           {{ scope.row.preview_data?.customer || scope.row.customer || 'N/A' }}
         </template>
       </el-table-column>
       
+      <!--  Total amount -->
       <el-table-column label="Total Amount">
         <template #default="scope">
           ${{ parseFloat(scope.row.preview_data?.total || scope.row.totalAmount || 0).toFixed(2) }}
         </template>
       </el-table-column>
       
+      <!-- Creation time -->
       <el-table-column label="Creation Time">
         <template #default="scope">
           {{ formatCreationTime(scope.row) }}
         </template>
       </el-table-column>
 
+      <!-- Status tag -->
       <el-table-column label="Status">
         <template #default="scope">
           <el-tag :type="getStatusTagType(scope.row.status)">
@@ -54,6 +61,7 @@
         </template>
       </el-table-column>
 
+      <!--  Action buttons -->
       <el-table-column label="Operation">
         <template #default="scope">
           <div style="display: flex; flex-direction: column; gap: 6px; margin-right: 30px;">
@@ -65,7 +73,7 @@
       </el-table-column>
     </el-table>
 
-    <!-- 分页组件 -->
+    <!--  Pagination -->
     <el-pagination
       v-model:current-page="currentPage"
       v-model:page-size="pageSize"
@@ -77,13 +85,14 @@
       @current-change="handleCurrentChange"
     />
 
-    <!-- 预览弹窗 -->
+    <!--  Invoice preview dialog -->
     <el-dialog
       v-model="previewDialogVisible"
       title="Invoice Preview"
       width="600px"
     >
       <div v-if="previewData">
+        <!-- Invoice preview content -->
         <p><strong>Invoice Number:</strong> {{ previewData.invoice_number }}</p>
         <p><strong>Issue Date:</strong> {{ previewData.issue_date }}</p>
         <p><strong>Supplier:</strong> {{ previewData.supplier }} ({{ previewData.supplier_email }})</p>
@@ -100,7 +109,6 @@
         <p><strong>Notes:</strong> {{ previewData.notes }}</p>
         <p><strong>Terms:</strong> {{ previewData.terms }}</p>
         <p v-if="previewData.payment_term"><strong>Payment Term:</strong> {{ previewData.payment_term.term_type }} (Due: {{ previewData.payment_term.due_date }})</p>
-        
       </div>
       <template #footer>
         <el-button @click="previewDialogVisible = false">Close</el-button>
@@ -110,19 +118,21 @@
 </template>
 
 <script setup>
+// ========== State ==========
 import { ref, computed, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 
-const invoices = ref([])
-const loading = ref(false)
-const searchKeyword = ref('')
-const previewDialogVisible = ref(false)
-const previewData = ref(null)
+const invoices = ref([]) //  invoice data
+const loading = ref(false) // loading status
+const searchKeyword = ref('') // search keyword
+const previewDialogVisible = ref(false) //  preview dialog visible
+const previewData = ref(null) //  preview data
 
-// 分页相关
+// Pagination
 const currentPage = ref(1)
 const pageSize = ref(5)
 
+// Get auth headers
 const getAuthHeaders = () => {
   const token = localStorage.getItem('access_token')
   return {
@@ -131,10 +141,11 @@ const getAuthHeaders = () => {
   }
 }
 
+//  Load sent history data
 const loadHistoryData = async () => {
   loading.value = true
   try {
-    // Load data without refreshing PayPal status (just fetch from database)
+    // Load data without refreshing PayPal status 
     const [pendingRes, historyRes] = await Promise.all([
       fetch('http://localhost:5020/invoice/pending', {
         method: 'GET',
@@ -150,8 +161,8 @@ const loadHistoryData = async () => {
 
     const pendingData = await pendingRes.json()
     const historyData = await historyRes.json()
-
     if (pendingRes.ok && historyRes.ok) {
+      //  Only show paid or marked as paid
       const allInvoices = [
         ...(pendingData.data || []), 
         ...(historyData.data || [])
@@ -172,10 +183,10 @@ const loadHistoryData = async () => {
   }
 }
 
+// Refresh data
 const fetchSendHistory = async () => {
   loading.value = true
   try {
-    // Use the same refresh endpoint as MyInvoices for consistency and speed
     const res = await fetch('http://localhost:5020/invoice/refresh', {
       method: 'GET',
       headers: getAuthHeaders(),
@@ -194,7 +205,6 @@ const fetchSendHistory = async () => {
           ['PAID', 'MARKED_AS_PAID'].includes(invoice.status)
         )
       } else {
-        // Fallback to fetching invoices if new data structure not available
         await loadHistoryData()
       }
 
@@ -210,6 +220,7 @@ const fetchSendHistory = async () => {
   }
 }
 
+// Format creation time
 const formatCreationTime = (invoice) => {
   const time = invoice.created_at || invoice.creationTime
   if (!time) return 'N/A'
@@ -219,7 +230,7 @@ const formatCreationTime = (invoice) => {
     return time
   }
 }
-
+// Status tag type
 const getStatusTagType = (status) => {
   switch (status) {
     case 'SENT':
@@ -233,6 +244,7 @@ const getStatusTagType = (status) => {
   }
 }
 
+//View invoice
 const viewInvoice = async (invoice) => {
   try {
     // Always use invoice number for preview
@@ -262,6 +274,7 @@ const viewInvoice = async (invoice) => {
   }
 }
 
+// Download invoice
 const download = async (invoice, format) => {
   try {
     // Only send invoice number and format
@@ -321,6 +334,7 @@ const download = async (invoice, format) => {
   }
 }
 
+// Filter by search
 const filteredInvoices = computed(() => {
   const keyword = searchKeyword.value.trim().toLowerCase()
   if (!keyword) return invoices.value
@@ -330,29 +344,28 @@ const filteredInvoices = computed(() => {
   })
 })
 
-// 分页后的数据
+// Paginated data
 const paginatedInvoices = computed(() => {
   const start = (currentPage.value - 1) * pageSize.value
   const end = start + pageSize.value
   return filteredInvoices.value.slice(start, end)
 })
 
-// 处理页大小改变
+// Pagination events
 const handleSizeChange = (val) => {
   pageSize.value = val
-  currentPage.value = 1 // 重置到第一页
+  currentPage.value = 1 
 }
 
-// 处理当前页改变
 const handleCurrentChange = (val) => {
   currentPage.value = val
 }
 
-// 监听搜索关键词变化，重置到第一页
+// Reset page on search change
 watch(searchKeyword, () => {
   currentPage.value = 1
 })
-
+//  Load data on mount
 onMounted(loadHistoryData)
 </script>
 

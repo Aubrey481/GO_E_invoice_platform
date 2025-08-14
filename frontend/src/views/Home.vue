@@ -1,12 +1,12 @@
 <template>
   <div class="home-container">
 
-    <!-- 顶部欢迎标题 -->
+    <!-- Top welcome title -->
     <h2 class="welcome-title">
       Welcome to <span class="brand-name">GO E-invoice !</span>
     </h2>
 
-    <!-- 顶部轮播图 -->
+    <!-- Top carousel -->
     <div class="carousel-box">
       <el-carousel
         :interval="3000"
@@ -22,7 +22,7 @@
       </el-carousel>
     </div>
 
-    <!-- 欢迎介绍卡片 -->
+    <!--  Intro card -->
     <div class="intro-card">
       <p class="intro-paragraph">
         GO E-invoice is a one-stop electronic invoice service platform designed to simplify, secure, and accelerate your invoicing needs.
@@ -31,6 +31,7 @@
         We are committed to providing a <strong>safe, efficient, and intelligent</strong> invoice management experience. Here’s what we offer:
       </p>
 
+      <!--  Feature list -->
       <ul class="feature-list">
         <li><strong>Create invoice:</strong> Quickly fill out and generate standardized invoices</li>
         <li><strong>Verify invoice:</strong> Ensure authenticity by verifying invoices online</li>
@@ -48,24 +49,26 @@
 </template>
 
 <script setup>
+// Import Vue API and carousel images
 import { ref } from 'vue'
 import banner1 from '@/assets/imgs/banner1.jpg'
 import banner2 from '@/assets/imgs/banner2.jpg'
 import banner3 from '@/assets/imgs/banner3.png'
 import banner4 from '@/assets/imgs/banner4.png'
 
+// Carousel image array
 const carouselImages = ref([banner1, banner2, banner3,banner4])
 </script>
 
 <style scoped>
-/* 页面整体背景与间距 */
+/* Page background & padding */
 .home-container {
   background-color: #dbf4ff;
   min-height: calc(100vh - 100px);
   padding: 10px 20px;
 }
 
-/* 顶部欢迎标题样式 */
+/*  Top welcome title style */
 .welcome-title {
   font-size: 36px;
   font-weight: 800;
@@ -77,12 +80,12 @@ const carouselImages = ref([banner1, banner2, banner3,banner4])
   font-family: "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
 }
 
-/* 品牌蓝色强调 */
+/* Brand name color */
 .brand-name {
   color: #3a8dff;
 }
 
-/* 轮播图容器 */
+/* Carousel container */
 .carousel-box {
   max-width: 1400px;
   margin: 0 auto 40px auto;
@@ -91,14 +94,14 @@ const carouselImages = ref([banner1, banner2, banner3,banner4])
   overflow: hidden;
 }
 
-/* 轮播图图片样式 */
+/* Carousel image style */
 .carousel-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-/* 卡片样式 */
+/*  Intro card style */
 .intro-card {
   max-width: 1200px;
   margin: 0 auto;
@@ -108,7 +111,7 @@ const carouselImages = ref([banner1, banner2, banner3,banner4])
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
 }
 
-/* 文本段落样式 */
+/*  Paragraph style */
 .intro-paragraph {
   font-size: 15px;
   line-height: 1.7;
@@ -116,7 +119,7 @@ const carouselImages = ref([banner1, banner2, banner3,banner4])
   margin-bottom: 16px;
 }
 
-/* 功能列表样式 */
+/* Feature list style */
 .feature-list {
   padding-left: 20px;
   margin-bottom: 16px;

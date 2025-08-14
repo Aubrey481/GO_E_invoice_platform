@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """
-Script to standardize invoice status values in the database.
-This script will:
-1. Show current status distribution
-2. Standardize lowercase statuses to uppercase
-3. Ensure all statuses follow the expected format
+
+Standardize lowercase statuses to uppercase
+Ensure all statuses follow the expected format
 """
 
 import sys
@@ -52,10 +50,10 @@ def standardize_statuses():
         ).all()
         
         if not lowercase_invoices:
-            print("✅ No invoices with lowercase statuses found.")
+            print("No invoices with lowercase statuses found.")
             return
         
-        print(f"🔄 Found {len(lowercase_invoices)} invoices with lowercase statuses:")
+        print(f"Found {len(lowercase_invoices)} invoices with lowercase statuses:")
         print("=" * 60)
         
         for invoice in lowercase_invoices:
@@ -67,10 +65,10 @@ def standardize_statuses():
         
         # Commit the changes
         db.commit()
-        print(f"✅ Successfully standardized {len(lowercase_invoices)} invoice statuses.")
+        print(f"Successfully standardized {len(lowercase_invoices)} invoice statuses.")
         
     except Exception as e:
-        print(f"❌ Error standardizing statuses: {e}")
+        print(f"Error standardizing statuses: {e}")
         db.rollback()
     finally:
         db.close()
@@ -100,19 +98,19 @@ def verify_standardization():
         ).all()
         
         if non_standard:
-            print(f"⚠️  Found {len(non_standard)} invoices with non-standard statuses:")
+            print(f"Found {len(non_standard)} invoices with non-standard statuses:")
             for invoice in non_standard:
                 print(f"  ID: {invoice.id}, Status: {invoice.status}")
         else:
-            print("✅ All invoice statuses are now standardized.")
+            print("All invoice statuses are now standardized.")
         
     except Exception as e:
-        print(f"❌ Error verifying standardization: {e}")
+        print(f"Error verifying standardization: {e}")
     finally:
         db.close()
 
 if __name__ == "__main__":
-    print("🔧 Invoice Status Standardization Script")
+    print("Invoice Status Standardization Script")
     print("=" * 40)
     
     # Show current distribution

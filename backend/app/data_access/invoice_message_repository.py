@@ -11,7 +11,7 @@ class InvoiceMessageRepository:
     def create_invoice_message(self, user_id: int, paypal_invoice_id: str, invoice_number: str, 
                               invoice_data: Dict[str, Any], preview_data: Dict[str, Any], 
                               status: str = "DRAFT") -> InvoiceMessage:
-        """Create a new invoice message"""
+        #Create a new invoice message
         db_invoice_message = InvoiceMessage(
             user_id=user_id,
             paypal_invoice_id=paypal_invoice_id,
@@ -26,28 +26,28 @@ class InvoiceMessageRepository:
         return db_invoice_message
     
     def get_invoice_message_by_paypal_id(self, user_id: int, paypal_invoice_id: str) -> Optional[InvoiceMessage]:
-        """Get invoice message by PayPal invoice ID for a user"""
+        #Get invoice message by PayPal invoice ID for a user
         return self.db.query(InvoiceMessage).filter(
             InvoiceMessage.user_id == user_id,
             InvoiceMessage.paypal_invoice_id == paypal_invoice_id
         ).first()
     
     def get_invoice_message_by_invoice_number(self, user_id: int, invoice_number: str) -> Optional[InvoiceMessage]:
-        """Get invoice message by invoice number for a user"""
+        #Get invoice message by invoice number 
         return self.db.query(InvoiceMessage).filter(
             InvoiceMessage.user_id == user_id,
             InvoiceMessage.invoice_number == invoice_number
         ).first()
     
     def get_invoices_by_status(self, user_id: int, statuses: List[str]) -> List[InvoiceMessage]:
-        """Get invoices by status list for a user"""
+        # Get invoices by status list for a user
         return self.db.query(InvoiceMessage).filter(
             InvoiceMessage.user_id == user_id,
             InvoiceMessage.status.in_(statuses)
         ).order_by(InvoiceMessage.created_at.desc()).all()
     
     def update_invoice_status(self, user_id: int, paypal_invoice_id: str, new_status: str) -> Optional[InvoiceMessage]:
-        """Update invoice status for a user"""
+        # Update invoice status for a user 
         invoice_message = self.get_invoice_message_by_paypal_id(user_id, paypal_invoice_id)
         if invoice_message:
             invoice_message.status = new_status
@@ -56,13 +56,13 @@ class InvoiceMessageRepository:
         return invoice_message
     
     def get_all_invoices(self, user_id: int) -> List[InvoiceMessage]:
-        """Get all invoice messages for a user"""
+        #Get all invoice messages for a user
         return self.db.query(InvoiceMessage).filter(
             InvoiceMessage.user_id == user_id
         ).order_by(InvoiceMessage.created_at.desc()).all()
     
     def delete_invoice_message_by_id(self, user_id: int, invoice_id: int) -> bool:
-        """Delete invoice message by ID for a user"""
+        # Delete invoice message by ID for a user
         invoice_message = self.db.query(InvoiceMessage).filter(
             InvoiceMessage.user_id == user_id,
             InvoiceMessage.id == invoice_id
@@ -75,7 +75,7 @@ class InvoiceMessageRepository:
         return False
     
     def delete_invoice_message_by_paypal_id(self, user_id: int, paypal_invoice_id: str) -> bool:
-        """Delete invoice message by PayPal invoice ID for a user"""
+        # Delete invoice message by PayPal invoice ID for a user
         invoice_message = self.get_invoice_message_by_paypal_id(user_id, paypal_invoice_id)
         
         if invoice_message:
@@ -85,7 +85,7 @@ class InvoiceMessageRepository:
         return False
     
     def delete_multiple_invoices_by_ids(self, user_id: int, invoice_ids: List[int]) -> Dict[str, Any]:
-        """Delete multiple invoice messages by IDs for a user"""
+        # Delete multiple invoice messages by IDs
         deleted_count = 0
         not_found_ids = []
         
@@ -109,7 +109,7 @@ class InvoiceMessageRepository:
         }
     
     def update_payment_notification_sent(self, invoice_id: int, notification_time) -> bool:
-        """Update payment notification sent timestamp for an invoice"""
+        # Update payment notification sent timestamp
         invoice_message = self.db.query(InvoiceMessage).filter(
             InvoiceMessage.id == invoice_id
         ).first()

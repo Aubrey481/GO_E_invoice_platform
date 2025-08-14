@@ -1,12 +1,16 @@
 <template>
+  <!--  Page container -->
   <div style="background-color: #DBF4FF; padding: 10px 40px 40px; min-height: calc(100vh - 100px);">
+    <!-- Invoice form card -->
     <el-card shadow="hover" style="max-width: 1200px; margin: auto; padding: 40px; border-radius: 12px;">
       <h2 class="card-title">Create Your Invoice Here</h2>
+      <!-- Invoice creation form -->
       <form @submit.prevent="handleSubmit" style="display: flex; gap: 40px; justify-content: center;">
-        <!-- 左侧字段 -->
+                <!--  Left column fields -->
         <div style="flex: 1;">
           <div v-for="(label, key) in leftFields" :key="key" style="margin-bottom: 16px;">
             <label>{{ label }}</label>
+            <!-- Date picker -->
             <el-date-picker
               v-if="key === 'issueDate'"
               v-model="form[key]"
@@ -17,6 +21,7 @@
               :class="['custom-input-style', { 'invalid-field': showValidation && !form[key] }]"
               style="width: 100%;"
             />
+            <!--  Standard input -->
             <div v-else style="position: relative;">
               <input
                 :ref="key === 'invoiceNumber' ? invoiceNumberRef : null"
@@ -29,6 +34,7 @@
                   'invoice-duplicate': key === 'invoiceNumber' && invoiceNumberDuplicate
                 }"
               />
+              <!--  Duplicate invoice number icon -->
               <el-icon
                 v-if="key === 'invoiceNumber' && invoiceNumberDuplicate"
                 style="position: absolute; right: 8px; top: 6px; color: red;"
@@ -39,8 +45,9 @@
           </div>
         </div>
 
-        <!-- 右侧字段 -->
+        <!--  Right column fields -->
         <div style="flex: 1;">
+          <!--  Description -->
           <div style="margin-bottom: 16px;">
             <label>Description</label>
             <input
@@ -51,6 +58,7 @@
               :class="{ 'invalid-field': showValidation && !form.description }"
             />
           </div>
+          <!--  Quantity -->
           <div style="margin-bottom: 16px;">
             <label>Quantity</label>
             <input
@@ -63,6 +71,7 @@
               :class="{ 'invalid-field': showValidation && !form.quantity }"
             />
           </div>
+          <!-- Unit Price -->
           <div style="margin-bottom: 16px;">
             <label>Unit Price</label>
             <input
@@ -75,6 +84,7 @@
               :class="{ 'invalid-field': showValidation && !form.unitPrice }"
             />
           </div>
+          <!--  GST  -->
           <div style="margin-bottom: 16px;">
             <label>GST (%)</label>
             <input
@@ -87,6 +97,7 @@
               :class="{ 'invalid-field': showValidation && !form.gst }"
             />
           </div>
+          <!--  Auto-calculated fields -->
           <div style="margin-bottom: 16px;">
             <label>Total price per item</label>
             <input v-model="form.totalPerItem" type="number" style="width: 100%; padding: 6px;" readonly />
@@ -102,6 +113,7 @@
         </div>
       </form>
 
+      <!--  Action buttons -->
       <div style="display: flex; justify-content: center; gap: 20px; margin-top: 30px;">
         <el-button @click="handleBack" type="info" plain>Back</el-button>
         <el-button @click="handleReset" type="danger">Reset</el-button>
@@ -112,15 +124,18 @@
 </template>
 
 <script setup>
+//  Import dependencies
 import { ref, watch, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useRouter } from 'vue-router'
 import { CircleClose } from '@element-plus/icons-vue'
 
 const router = useRouter()
+// Ref for invoice number input
 const invoiceNumberRef = ref(null)
 const invoiceNumberDuplicate = ref(false)
 
+//  Initial form state
 const initialForm = {
   invoiceNumber: '',
   invoiceNote: '',
@@ -144,12 +159,14 @@ const initialForm = {
 const form = ref({ ...initialForm })
 const showValidation = ref(false)
 
+// Required fields list
 const requiredFields = [
   'supplierGivenName', 'supplierSurname', 'supplierEmail',
   'customerGivenName', 'customerSurname', 'customerEmail',
   'issueDate', 'description', 'quantity', 'unitPrice', 'gst'
 ]
 
+// Left column field labels
 const leftFields = {
   invoiceNote: 'Invoice Note',
   invoiceNumber: 'Invoice Number',
@@ -163,6 +180,7 @@ const leftFields = {
   issueDate: 'Issue Date',
 }
 
+//  Get field title tooltip
 const getFieldTitle = (key) => {
   const map = {
     supplierEmail: 'Required',
@@ -175,6 +193,7 @@ const getFieldTitle = (key) => {
   return map[key] || 'Required'
 }
 
+//  Form validation
 const validateForm = () => {
   showValidation.value = true
   for (const key of requiredFields) {
@@ -188,6 +207,7 @@ const validateForm = () => {
   return true
 }
 
+//  Auto-calc total when quantity or unit price changes
 watch([() => form.value.quantity, () => form.value.unitPrice], () => {
   const q = parseFloat(form.value.quantity) || 0
   const u = parseFloat(form.value.unitPrice) || 0
@@ -198,12 +218,14 @@ watch([() => form.value.quantity, () => form.value.unitPrice], () => {
   form.value.totalPayable = (subtotal * (1 + gstRate * 0.01)).toFixed(2)
 })
 
+// Auto-calc payable total when GST changes
 watch(() => form.value.gst, () => {
   const totalPrice = parseFloat(form.value.totalPrice) || 0
   const gstRate = parseFloat(form.value.gst) || 0
   form.value.totalPayable = (totalPrice * (1 + gstRate * 0.01)).toFixed(2)
 })
 
+//Reset form
 const handleReset = () => {
   form.value = { ...initialForm }
   showValidation.value = false
@@ -211,16 +233,19 @@ const handleReset = () => {
   ElMessage.success('Form has been reset.')
 }
 
+// Navigate back
 const handleBack = () => {
   router.push('/manager/home')
 }
 
+//  Submit form
 const handleSubmit = async () => {
   if (!validateForm()) return
 
   invoiceNumberDuplicate.value = false
 
   try {
+    // Step 1: Backend validation
     const res = await fetch('http://localhost:5020/invoice/validate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -230,7 +255,6 @@ const handleSubmit = async () => {
 
     const validation = await res.json()
     if (!validation.valid) {
-      // Check specifically for duplicate invoice number error
       const errorMessages = validation.errors || []
       const hasDuplicateError = errorMessages.some(e => 
         typeof e === 'string' && (
@@ -239,7 +263,7 @@ const handleSubmit = async () => {
           e.includes('DUPLICATE_INVOICE_NUMBER')
         )
       )
-      
+      // Duplicate invoice handling
       if (hasDuplicateError) {
         ElMessage.error('This invoice number already exists. Please use a different invoice number.')
         form.value.invoiceNumber = ''
@@ -254,6 +278,7 @@ const handleSubmit = async () => {
       return
     }
 
+    // Step 2: Generate invoice
     const token = localStorage.getItem('access_token')
     const gen = await fetch('http://localhost:5020/invoice/generate', {
       method: 'POST',
@@ -266,12 +291,14 @@ const handleSubmit = async () => {
 
     const result = await gen.json()
 
+    // Handle token expiration
     if (gen.status === 401 || (result?.error?.toLowerCase()?.includes('token'))) {
       ElMessage.error('Login expired. Please login again.')
       router.push('/login')
       return
     }
 
+    //Success
     if (gen.ok && result.success) {
       ElMessage.success('Invoice created successfully!')
       router.push('/manager/my')

@@ -2,7 +2,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import CreateInvoice from '@/views/CreateInvoice.vue'
 
-// ===== hoisted spies（Vitest 对模块 mock 要求提前定义）=====
+/* - Pre-create spies for ElMessage and router.push */
 const { elMessageSpy, routerPushSpy } = vi.hoisted(() => {
   const msg = Object.assign(vi.fn(), {
     success: vi.fn(),
@@ -14,7 +14,7 @@ const { elMessageSpy, routerPushSpy } = vi.hoisted(() => {
   return { elMessageSpy: msg, routerPushSpy: push }
 })
 
-// ===== mock Element Plus（保留真实模块，覆盖消息）=====
+/* Keep real module, override ElMessage only*/
 vi.mock('element-plus', async () => {
   const actual = await vi.importActual('element-plus')
   return { ...actual, ElMessage: elMessageSpy }
@@ -24,7 +24,7 @@ vi.mock('element-plus/es', async () => {
   return { ...actual, ElMessage: elMessageSpy }
 })
 
-// ===== mock vue-router（只替换 useRouter）=====
+
 vi.mock('vue-router', async () => {
   const actual = await vi.importActual('vue-router')
   return {
@@ -36,9 +36,10 @@ vi.mock('vue-router', async () => {
 describe('CreateInvoice.vue — Unit + Integration Tests', () => {
   let fetchSpy
 
+  /* Helper mount */
   const mountComponent = () =>
     mount(CreateInvoice, {
-      attachTo: document.body, // 让交互更接近真实环境
+      attachTo: document.body, // Closer to real DOM
     })
 
   beforeEach(() => {
@@ -48,7 +49,7 @@ describe('CreateInvoice.vue — Unit + Integration Tests', () => {
     elMessageSpy.error.mockClear()
     routerPushSpy.mockClear()
     localStorage.setItem('access_token', 'ACCESS_TOKEN')
-    // 默认：任意 fetch 返回 {ok:true, success:true}
+    // Default: any fetch resolves ok
     fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,
       status: 200,
@@ -56,13 +57,15 @@ describe('CreateInvoice.vue — Unit + Integration Tests', () => {
     })
   })
 
+
   afterEach(() => {
+    // Restore fetch, clear storage, restore timers
     fetchSpy.mockRestore()
     localStorage.clear()
     vi.useRealTimers()
   })
 
-  // ---------- 单元测试：渲染基础 UI ----------
+  // ---------- Unit: render basics ----------
   it('renders title and action buttons', async () => {
     const wrapper = mountComponent()
     await flushPromises()
@@ -71,7 +74,7 @@ describe('CreateInvoice.vue — Unit + Integration Tests', () => {
     expect(buttons.length).toBeGreaterThanOrEqual(3)
   })
 
-  // ---------- 单元测试：通过监听器计算总价 ----------
+  // ----------  Unit: watchers compute totals ----------
   it('updates totals when quantity/unitPrice/gst change', async () => {
     const wrapper = mountComponent()
     const s = wrapper.vm.$.setupState
@@ -87,7 +90,7 @@ describe('CreateInvoice.vue — Unit + Integration Tests', () => {
     expect(s.form.totalPayable).toBe('22.00') // 20 * (1 + 0.1)
   })
 
-  // ---------- 单元测试：handleSubmit 验证阻止必填为空 ----------
+  // ----------  Unit: required fields block submit ----------
   it('handleSubmit shows required error and blocks when required fields are empty', async () => {
     const wrapper = mountComponent()
     const s = wrapper.vm.$.setupState
@@ -95,14 +98,14 @@ describe('CreateInvoice.vue — Unit + Integration Tests', () => {
     await s.handleSubmit()
     await flushPromises()
 
-    // 第一个必填是 supplierGivenName，会提示 “cannot be empty”
+    //  First required field error
     expect(elMessageSpy.error).toHaveBeenCalled()
     expect(elMessageSpy.error.mock.calls[0][0]).toEqual(expect.stringContaining('cannot be empty'))
-    // 没有命中后端校验/生成
+    //  No backend calls
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  // ---------- 单元测试：handleReset ----------
+  // ----------  Unit: handleReset ----------
   it('handleReset clears form, flags and shows success message', async () => {
     const wrapper = mountComponent()
     const s = wrapper.vm.$.setupState
@@ -120,7 +123,7 @@ describe('CreateInvoice.vue — Unit + Integration Tests', () => {
     expect(elMessageSpy.success).toHaveBeenCalledWith('Form has been reset.')
   })
 
-  // ---------- 单元测试：handleBack ----------
+  // ----------  Unit: handleBack ----------
   it('handleBack pushes to /manager/home', async () => {
     const wrapper = mountComponent()
     const s = wrapper.vm.$.setupState
@@ -129,7 +132,7 @@ describe('CreateInvoice.vue — Unit + Integration Tests', () => {
     expect(routerPushSpy).toHaveBeenCalledWith('/manager/home')
   })
 
-  // 工具：填充所有必填字段（含 issueDate/description/quantity/unitPrice/gst）
+  /*  Helper: fill all required fields */
   const fillAllRequired = (s) => {
     s.form.invoiceNote = 'Note'
     s.form.invoiceNumber = 'INV-001'
@@ -147,19 +150,19 @@ describe('CreateInvoice.vue — Unit + Integration Tests', () => {
     s.form.gst = '10'
   }
 
-  // ---------- 集成测试：验证成功 -> 生成成功 ----------
+  // ----------  Integration: validate ok ; generate ok ----------
   it('handleSubmit: validate ok, then generate ok => success message and route to /manager/my', async () => {
     const wrapper = mountComponent()
     const s = wrapper.vm.$.setupState
     fillAllRequired(s)
 
-    // 第一次：/invoice/validate => valid: true
+    // 1)  /invoice/validate => valid: true
     fetchSpy.mockResolvedValueOnce({
       ok: true,
       status: 200,
       json: async () => ({ valid: true }),
     })
-    // 第二次：/invoice/generate => success
+    // 2) /invoice/generate => success
     fetchSpy.mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -169,6 +172,7 @@ describe('CreateInvoice.vue — Unit + Integration Tests', () => {
     await s.handleSubmit()
     await flushPromises()
 
+    //  Assert request payloads
     expect(fetchSpy).toHaveBeenNthCalledWith(
       1,
       'http://localhost:5020/invoice/validate',
@@ -193,7 +197,7 @@ describe('CreateInvoice.vue — Unit + Integration Tests', () => {
     expect(routerPushSpy).toHaveBeenCalledWith('/manager/my')
   })
 
-  // ---------- 集成测试：验证失败且发票号重复 ----------
+  // ----------Integration: validate invalid (duplicate number) ----------
   it('handleSubmit: validate invalid with duplicate invoice number => shows duplicate error, clears number, sets duplicate flag', async () => {
     const wrapper = mountComponent()
     const s = wrapper.vm.$.setupState
@@ -205,7 +209,7 @@ describe('CreateInvoice.vue — Unit + Integration Tests', () => {
       status: 200,
       json: async () => ({
         valid: false,
-        errors: ['Duplicate invoice number'], // 命中重复逻辑
+        errors: ['Duplicate invoice number'], 
       }),
     })
 
@@ -217,11 +221,11 @@ describe('CreateInvoice.vue — Unit + Integration Tests', () => {
     )
     expect(s.form.invoiceNumber).toBe('')
     expect(s.invoiceNumberDuplicate).toBe(true)
-    // 不会调用 generate
+    //  No generate call
     expect(fetchSpy).toHaveBeenCalledTimes(1)
   })
 
-  // ---------- 集成测试：验证失败但其他后端错误 ----------
+  // ---------- Integration: validate invalid (other error) ----------
   it('handleSubmit: validate invalid with other backend error => shows first error and stops', async () => {
     const wrapper = mountComponent()
     const s = wrapper.vm.$.setupState
@@ -243,7 +247,7 @@ describe('CreateInvoice.vue — Unit + Integration Tests', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1)
   })
 
-  // ---------- 集成测试：生成返回 401（token 过期） ----------
+  // ---------- Integration: generate 401 (token expired) ----------
   it('handleSubmit: generate returns 401 => shows login expired and redirects to /login', async () => {
     const wrapper = mountComponent()
     const s = wrapper.vm.$.setupState
@@ -267,7 +271,7 @@ describe('CreateInvoice.vue — Unit + Integration Tests', () => {
     expect(routerPushSpy).toHaveBeenCalledWith('/login')
   })
 
-  // ---------- 集成测试：生成返回重复错误 ----------
+  // ----------  Integration: generate duplicate error ----------
   it('handleSubmit: generate returns duplicate error => shows duplicate message and marks field', async () => {
     const wrapper = mountComponent()
     const s = wrapper.vm.$.setupState
@@ -298,7 +302,7 @@ describe('CreateInvoice.vue — Unit + Integration Tests', () => {
     expect(s.invoiceNumberDuplicate).toBe(true)
   })
 
-  // ---------- 集成测试：生成返回其他错误 ----------
+  // ----------  Integration: generate other error ----------
   it('handleSubmit: generate returns other error => shows backend error message', async () => {
     const wrapper = mountComponent()
     const s = wrapper.vm.$.setupState
@@ -325,7 +329,7 @@ describe('CreateInvoice.vue — Unit + Integration Tests', () => {
     expect(routerPushSpy).not.toHaveBeenCalled()
   })
 
-  // ---------- 集成测试：fetch 网络错误 ----------
+  // ----------  Integration: network error ----------
   it('handleSubmit: network error => shows network error message', async () => {
     const wrapper = mountComponent()
     const s = wrapper.vm.$.setupState

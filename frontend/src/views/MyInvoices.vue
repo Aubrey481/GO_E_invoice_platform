@@ -1,36 +1,43 @@
 <template>
   <div class="my-invoices-page">
+    <!--  Top search & refresh bar -->
     <div class="top-bar">
       <el-input v-model="searchKeyword" placeholder="Search by Invoice Number" clearable class="search-input" />
       <el-button type="primary" @click="refreshInvoices">Refresh</el-button>
     </div>
 
+    <!-- Invoices table -->
     <el-table :data="paginatedInvoices" :row-key="row => row.invoiceNumber" class="no-border-table" :border="false"
       style="width: 100%; margin-top: 20px" v-loading="loading">
       <template #empty>
         <el-empty description="No invoices found" />
       </template>
 
+      <!-- Invoice Number -->
       <el-table-column prop="invoice_number" label="Invoice Number" />
 
+      <!-- Customer -->
       <el-table-column label="Customer">
         <template #default="scope">
           {{ scope.row.preview_data?.customer || 'N/A' }}
         </template>
       </el-table-column>
 
+      <!-- Total Amount -->
       <el-table-column label="Total Amount">
         <template #default="scope">
           ${{ scope.row.preview_data?.total || 0 }}
         </template>
       </el-table-column>
 
+      <!-- Creation Time -->
       <el-table-column label="Creation Time">
         <template #default="scope">
           {{ new Date(scope.row.created_at).toLocaleString() }}
         </template>
       </el-table-column>
 
+      <!-- Status & Mark as Paid -->
       <el-table-column label="Status" width="200">
         <template #default="scope">
           <span>{{ scope.row.status || 'N/A' }}</span>
@@ -41,6 +48,7 @@
         </template>
       </el-table-column>
 
+      <!-- Operation buttons -->
       <el-table-column label="Operation" width="280">
         <template #default="scope">
           <div style="display: flex; gap: 8px;">
@@ -60,10 +68,9 @@
           </div>
         </template>
       </el-table-column>
-
     </el-table>
 
-    <!-- Pagination Component -->
+    <!--Pagination -->
     <el-pagination v-model:current-page="currentPage" v-model:page-size="pageSize" :page-sizes="[5, 10, 20, 30, 50]"
       :small="false" :background="true" layout="total, sizes, prev, pager, next, jumper"
       :total="filteredInvoices.length" @size-change="handleSizeChange" @current-change="handleCurrentChange"
@@ -73,6 +80,7 @@
   <!-- Invoice Preview Dialog -->
   <el-dialog v-model="previewDialogVisible" title="Invoice Preview" width="600px">
     <div v-if="previewData">
+      <!-- Invoice detail info -->
       <p><strong>Invoice Number:</strong> {{ previewData.invoice_number }}</p>
       <p><strong>Issue Date:</strong> {{ previewData.issue_date }}</p>
       <p><strong>Supplier:</strong> {{ previewData.supplier }} ({{ previewData.supplier_email }})</p>
@@ -100,6 +108,7 @@
   <!-- Send Reminder Dialog -->
   <el-dialog v-model="reminderDialogVisible" title="Send Payment Reminder" width="700px">
     <div v-loading="reminderLoading">
+      <!--  Reminder form -->
       <el-form :model="reminderForm" label-width="120px">
         <el-form-item label="Send To:">
           <div style="display: flex; align-items: center; width: 100%;">
@@ -132,18 +141,21 @@
 </template>
 
 <script setup>
+// Vue API
 import { ref, computed, onMounted, reactive } from 'vue'
+// Message & MessageBox
 import { ElMessage, ElMessageBox } from 'element-plus'
 
+// Invoice data & state
 const invoices = ref([])
 const loading = ref(false)
 const searchKeyword = ref('')
 
-// Pagination related
+// Pagination
 const currentPage = ref(1)
 const pageSize = ref(5)
 
-// Reminder dialog related
+// Reminder dialog data
 const reminderDialogVisible = ref(false)
 const reminderLoading = ref(false)
 const currentReminderInvoice = ref(null)
@@ -153,7 +165,7 @@ const reminderForm = reactive({
   subject: '',
   body: ''
 })
-
+// Get auth headers
 const getAuthHeaders = () => {
   const token = localStorage.getItem('access_token')
   return {
@@ -162,10 +174,9 @@ const getAuthHeaders = () => {
   }
 }
 
-const fetchInvoices = async () => {
+  const fetchInvoices = async () => {
   loading.value = true
   const userId = localStorage.getItem('userId')
-  console.log('当前用户 ID:', userId)
 
   try {
     const [pendingRes, historyRes] = await Promise.all([
@@ -199,7 +210,6 @@ const fetchInvoices = async () => {
     loading.value = false
   }
 }
-
 const refreshInvoices = async () => {
   try {
     const res = await fetch('http://localhost:5020/invoice/refresh', {
@@ -262,7 +272,6 @@ const viewInvoice = async (invoice) => {
 }
 
 const sendInvoice = async (invoice) => {
-  console.log('准备发送发票:', invoice)
 
   if (!invoice.paypal_invoice_id) {
     ElMessage.error('Unable to send: missing invoice ID')
@@ -491,11 +500,11 @@ const handleSizeChange = (val) => {
 const handleCurrentChange = (val) => {
   currentPage.value = val
 }
-
 onMounted(fetchInvoices)
 </script>
 
 <style scoped>
+/*  Page styles */
 .my-invoices-page {
   padding: 20px;
 }
@@ -509,8 +518,6 @@ onMounted(fetchInvoices)
 .search-input {
   width: 250px;
 }
-
-/* 移除所有边框线 */
 .no-border-table :deep(.el-table__inner-wrapper),
 .no-border-table :deep(.el-table__header-wrapper),
 .no-border-table :deep(.el-table__body-wrapper),
@@ -529,35 +536,27 @@ onMounted(fetchInvoices)
   border-bottom: none !important;
 }
 
-/* 表头文字黑色加粗 */
 .no-border-table :deep(.el-table__header th) {
   color: #000000 !important;
   font-weight: bold !important;
 }
 
-/* 增加行间距 */
 .no-border-table :deep(.el-table__row) {
   height: 70px !important;
-  /* 增加行高 */
 }
 
 .no-border-table :deep(.el-table__cell) {
   padding: 20px 12px !important;
-  /* 增加上下内边距 */
 }
 
-/* 为行添加视觉分隔效果 */
 .no-border-table :deep(.el-table__row:not(:last-child)) {
   border-bottom: 8px solid transparent !important;
-  /* 使用透明边框创建间距 */
 }
 
-/* 确保表格单元格垂直居中 */
 .no-border-table :deep(.el-table__cell) {
   vertical-align: middle;
 }
 
-/* 分页组件样式 */
 .pagination-container {
   margin-top: 20px;
   display: flex;
