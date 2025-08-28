@@ -94,7 +94,7 @@ def change_password():
 @auth_bp.route('/notification-email', methods=['GET'])
 @token_required
 def get_notification_email():
-    """Get user's notification email preference"""
+    #Get user's notification email preference
     try:
         user_id = g.user_id
         
@@ -113,7 +113,7 @@ def get_notification_email():
 @auth_bp.route('/notification-email', methods=['PUT'])
 @token_required
 def update_notification_email():
-    """Update user's notification email preference"""
+    #Update user's notification email preference
     try:
         user_id = g.user_id
         data = request.get_json() or {}
@@ -148,7 +148,7 @@ def update_notification_email():
 @auth_bp.route('/test-notification', methods=['POST'])
 @token_required
 def test_notification():
-    """Send a test notification email"""
+    # Send a test notification email
     try:
         user_id = g.user_id
         data = request.get_json() or {}

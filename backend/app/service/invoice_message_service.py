@@ -65,7 +65,7 @@ class InvoiceMessageService:
         ]
     
     def get_history_invoices(self, user_id: int) -> List[Dict[str, Any]]:
-        """Get invoices that are completed (paid, marked_as_paid, or partially_refunded)"""
+       
         # Get all invoices and filter by status
         all_invoices = self.repository.get_all_invoices(user_id)
         completed_statuses = ["paid", "marked_as_paid", "partially_refunded"]

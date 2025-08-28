@@ -495,8 +495,6 @@ def export_all_invoices():
             return jsonify({'error': 'No invoices found'}), 404
         
         # Create combined export
-        # This is a simplified version - in a real implementation, you might want to
-        # create a zip file with multiple invoices or a combined report
         combined_data = {
             'user_id': user_id,
             'export_date': datetime.now().isoformat(),
@@ -504,8 +502,6 @@ def export_all_invoices():
             'invoices': all_invoices
         }
         
-        # For now, return the first invoice as an example
-        # In a real implementation, you'd create a proper combined export
         if all_invoices:
             first_invoice = all_invoices[0]
             invoice_data = first_invoice['invoice_data']

@@ -25,7 +25,6 @@ class TestAuthController:
     
     @pytest.fixture
     def mock_auth_service(self):
-        """Mock auth service"""
         # Mock the get_auth_service function to return a mock service
         mock_service = MagicMock()
         with patch('app.controller.auth_controller.get_auth_service', return_value=mock_service):
@@ -33,13 +32,11 @@ class TestAuthController:
     
     @pytest.fixture
     def mock_user_repository(self):
-        """Mock user repository"""
         with patch('app.data_access.user_repository.UserRepository') as mock:
             yield mock
     
     @pytest.fixture
     def mock_password_utils(self):
-        """Mock password utilities"""
         with patch('app.utils.password_utils.verify_password') as mock_verify, \
              patch('app.utils.password_utils.hash_password') as mock_hash:
             yield mock_verify, mock_hash

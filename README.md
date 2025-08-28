@@ -158,8 +158,16 @@ python run_tests.py --all
 - **Integration Tests**: Component interaction testing with real database
 - **E2E Tests**: Complete system testing with real PayPal API
 
+### Frontend test
+```bash
+cd frontend
 
+# 1. Install dependencies
+npm install
 
+# 2. Run all tests
+npm run test
+```
 ## 📊 API Endpoints
 
 ### Authentication
@@ -241,6 +249,10 @@ python -c "from app.service.invoice_service import PayPalAPI; print(PayPalAPI.ge
 echo $PAYPAL_CLIENT_ID
 echo $PAYPAL_CLIENT_SECRET
 ```
+**Use paypal sandbox business account below to create invoice, or the invoice can not be sent successfully.**
+sample business account: sb-07jii44254460@business.example.com (supplier)
+sample personal account: sb-043jdq44107539@personal.example.com (customer)
+if you set your own cliend id and secrete in .env file, you can create these account in your own paypal sandbox.
 
 #### Frontend Build Issues
 ```bash

@@ -96,9 +96,9 @@ if __name__ == "__main__":
     
     # Test session creation
     session = db_manager.get_session()
-    print("✅ Session creation successful")
+    print("Session creation successful")
     session.close()
     
     # Cleanup
     db_manager.cleanup() # Use the new cleanup method
-    print("🎯 E2E database setup test completed successfully!")
+    print("E2E database setup test completed successfully!")

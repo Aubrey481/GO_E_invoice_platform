@@ -167,15 +167,13 @@ class PayPalAPI:
     @classmethod
     def download_invoice_pdf(cls, invoice_id: str) -> bytes:
         """Download an existing invoice PDF from PayPal (not used - we generate locally)"""
-        # This method is not used since we generate PDFs locally
-        # Keeping for potential future use
+       
         pass
 
     @classmethod
     def download_invoice_xml(cls, invoice_id: str) -> bytes:
         """Download an existing invoice XML from PayPal (not used - we generate locally)"""
-        # This method is not used since we generate XMLs locally
-        # Keeping for potential future use
+        
         pass
 
 class InvoiceService:
